@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>{{.T "trust.title"}}</h1>
+<p class="lead">{{.T "trust.intro"}}</p>
+<section class="card">
+ <dl class="facts">
+  <dt>{{.T "col.name"}}</dt><dd>{{.D.Label}}</dd>
+  <dt>{{.T "add.address"}}</dt><dd><code>{{.D.Endpoint}}</code></dd>
+  <dt>{{.T "trust.fp"}}</dt><dd><code class="fp">{{.D.FP1}}<br>{{.D.FP2}}</code></dd>
+  <dt>{{.T "trust.subject"}}</dt><dd>{{.D.Cert.Subject}}</dd>
+  <dt>{{.T "trust.issuer"}}</dt><dd>{{.D.Cert.Issuer}}</dd>
+  <dt>{{.T "trust.expires"}}</dt><dd>{{.D.Expires}}</dd>
+  {{if .D.Cert.Trusted}}<dt>{{.T "trust.public"}}</dt><dd>{{.T "yes"}}</dd>{{end}}
+ </dl>
+ <form method="post" action="/trust/{{.D.PID}}">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label class="check"><input type="checkbox" name="match" value="yes" required>{{.T "trust.confirm"}}</label>
+  <div class="actions"><a class="button" href="/clusters/new">{{.T "btn.back"}}</a><button class="primary">{{.T "trust.go"}}</button></div>
+ </form>
+</section>
+{{end}}

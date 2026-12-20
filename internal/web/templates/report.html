@@ -1,0 +1,34 @@
+{{define "content"}}
+<h1>{{.T "r.title"}}</h1>
+<form method="post" action="/report" class="card form wide" id="report">
+ <input type="hidden" name="csrf" value="{{.CSRF}}">
+ <fieldset><legend>{{.T "r.target"}}</legend>
+  <label class="check"><input type="radio" name="mode" value="cluster"{{if eq .D.Mode "cluster"}} checked{{end}}>{{.T "tgt.cluster"}}</label>
+  <label class="check"><input type="radio" name="mode" value="nodes"{{if eq .D.Mode "nodes"}} checked{{end}}>{{.T "tgt.nodes"}}</label>
+  <label class="check"><input type="radio" name="mode" value="none"{{if eq .D.Mode "none"}} checked{{end}}>{{.T "tgt.none"}}</label>
+ </fieldset>
+ <fieldset id="nodes"{{if ne .D.Mode "nodes"}} hidden{{end}}><legend>{{.T "r.pick_nodes"}}</legend>
+  <div class="checks">{{range .D.Nodes}}<label class="check"><input type="checkbox" name="nodes" value="{{.Key}}"{{if .On}} checked{{end}}>{{.Label}}</label>{{end}}</div>
+ </fieldset>
+ {{if and (eq .D.Mode "cluster") (not .D.HasDR)}}<p class="hint"><a href="/clusters/new?role=dr">{{.T "ov.add"}}: {{.T "role.dr"}}</a></p>{{end}}
+ <fieldset><legend>{{.T "r.basis"}}</legend>
+  <label class="check"><input type="radio" name="basis" value="used"{{if ne .D.Basis "provisioned"}} checked{{end}}>{{.T "basis.used"}}</label>
+  <label class="check"><input type="radio" name="basis" value="provisioned"{{if eq .D.Basis "provisioned"}} checked{{end}}>{{.T "basis.provisioned"}}</label>
+ </fieldset>
+ <div class="grid2">
+  <label>{{.T "r.lang"}}<select name="rep_lang">{{range .Langs}}<option value="{{.Code}}"{{if eq .Code $.D.RepLang}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label class="check pad"><input type="checkbox" name="anon" value="1"{{if .D.Anon}} checked{{end}}>{{.T "r.anon"}}</label>
+ </div>
+ {{if .D.Todo}}<div class="todo"><p>{{.T "r.todo"}}</p><ul>{{range .D.Todo}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+ <div class="actions">
+  <button name="action" value="save">{{.T "r.save_and_preview"}}</button>
+  <button name="action" value="pdf" class="primary"{{if .D.Todo}} disabled{{end}}>{{.T "r.make"}}</button>
+ </div>
+ <p class="hint">{{.T "r.after"}}</p>
+</form>
+{{if .D.ShowSummary}}
+<h2>{{.T "r.preview"}}</h2>
+<div class="tiles">{{range .D.Tiles}}<div class="tile {{.Class}}"><span class="l">{{.Label}}</span><span class="v">{{.Value}}</span><span class="s">{{.Sub}}</span></div>{{end}}</div>
+{{if .D.Checks}}<table class="list fitlist"><tbody>{{range .D.Checks}}<tr><td>{{.Label}}</td><td class="{{.Class}}">{{.Value}}</td></tr>{{end}}</tbody></table>{{end}}
+{{end}}
+{{end}}

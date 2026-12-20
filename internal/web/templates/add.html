@@ -1,0 +1,25 @@
+{{define "content"}}
+<h1>{{.T "add.title"}}</h1>
+<p class="lead">{{.T "add.intro"}}</p>
+<div class="cols">
+ <form method="post" action="/clusters/new" class="card form" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>{{.T "add.label"}}<input name="label" value="{{.D.Label}}" maxlength="60" required><small>{{.T "add.label_help"}}</small></label>
+  <fieldset><legend>{{.T "add.role"}}</legend>
+   <label class="check"><input type="radio" name="role" value="production"{{if ne .D.Role "dr"}} checked{{end}}>{{.T "role.production"}}</label>
+   <label class="check"><input type="radio" name="role" value="dr"{{if eq .D.Role "dr"}} checked{{end}}>{{.T "role.dr"}}</label>
+  </fieldset>
+  <label>{{.T "add.address"}}<input name="address" value="{{.D.Address}}" required placeholder="192.168.1.10" spellcheck="false" autocapitalize="off"><small>{{.T "add.address_help"}}</small></label>
+  <label>{{.T "add.token_id"}}<input name="token_id" value="{{.D.TokenID}}" required spellcheck="false" autocapitalize="off"><small>{{.T "add.token_id_help"}}</small></label>
+  <label>{{.T "add.secret"}}<input name="secret" type="password" required spellcheck="false" autocomplete="off"><small>{{.T "add.secret_help"}}</small></label>
+  <div class="actions"><a class="button" href="/">{{.T "btn.cancel"}}</a><button class="primary">{{.T "add.check"}}</button></div>
+ </form>
+ <aside class="card help">
+  <h2>{{.T "add.howto"}}</h2>
+  <ol><li>{{.T "add.howto1"}}</li><li>{{.T "add.howto2"}}</li><li>{{.T "add.howto3"}}</li><li>{{.T "add.howto4"}}</li></ol>
+  <p>{{.T "add.howto_cli"}}</p>
+  <pre><code>pveum user token add root@pam kvmdr --privsep 1
+pveum acl modify / --tokens 'root@pam!kvmdr' --roles PVEAuditor</code></pre>
+ </aside>
+</div>
+{{end}}

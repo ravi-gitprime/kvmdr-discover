@@ -1,0 +1,10 @@
+# KVMDR Discover. Busybox init: no login, no SSH, no package manager.
+# Proxmox rewrites the tty lines on every start; /sbin/getty is the Discover banner.
+::sysinit:/bin/mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+::sysinit:/bin/mount -t tmpfs -o mode=1777,nosuid,nodev,noexec tmpfs /tmp
+::sysinit:/sbin/ifup -a
+::respawn:/usr/bin/kvmdr-discover serve -console-file /run/kvmdr-discover/console.json
+::shutdown:/sbin/ifdown -a
+::ctrlaltdel:/sbin/reboot
+tty1::respawn:/sbin/getty 38400 tty1
+tty2::respawn:/sbin/getty 38400 tty2

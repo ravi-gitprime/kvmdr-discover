@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="same-origin">
+<title>{{.Title}} · KVMDR Discover</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="/static/icon.png">
+<script src="/static/app.js" defer></script>
+</head>
+<body class="lang-{{.Lang}}">
+<header class="top">
+ <div class="wrap topbar">
+  <a class="brand" href="/"><img src="/static/logo-white.png" alt="KVMDR" width="104" height="24"><span class="pill">Discover</span></a>
+  {{if .Authed}}
+  <nav class="nav">
+   <a href="/"{{if eq .Nav "overview"}} class="on"{{end}}>{{.T "nav.overview"}}</a>
+   <a href="/guests"{{if eq .Nav "guests"}} class="on"{{end}}>{{.T "nav.guests"}}</a>
+   <a href="/questions"{{if eq .Nav "questions"}} class="on"{{end}}>{{.T "nav.questions"}}</a>
+   <a href="/report"{{if eq .Nav "report"}} class="on"{{end}}>{{.T "nav.report"}}</a>
+  </nav>
+  <div class="tools">
+   <form method="post" action="/lang" class="langs" aria-label="{{.T "nav.language"}}">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="{{.Path}}">
+    {{range .Langs}}<button name="lang" value="{{.Code}}"{{if .On}} class="on" aria-current="true"{{end}}>{{.Name}}</button>{{end}}
+   </form>
+   <a class="quiet" href="/wipe">{{.T "nav.wipe"}}</a>
+   <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="quiet">{{.T "nav.signout"}}</button></form>
+  </div>
+  {{else}}
+  <div class="tools langs" aria-label="{{.T "nav.language"}}">{{range .Langs}}<a href="/login?lang={{.Code}}"{{if .On}} class="on" aria-current="true"{{end}}>{{.Name}}</a>{{end}}</div>
+  {{end}}
+ </div>
+</header>
+<main class="wrap">
+{{with .Flash}}<p class="flash">{{.}}</p>{{end}}
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{template "content" .}}
+</main>
+<footer class="wrap foot">KVMDR Discover {{.Version}} · {{.T "app.tagline"}}</footer>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Alpine Linux packages in the classic container template (Proxmox VE 8 and 9.0).
+# Format: name version sha256. Taken from https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/
+# To update: change the versions, run build.py --print-hashes, and paste the new hashes here.
+branch v3.25
+musl 1.2.6-r7 0edad905e671af26699520066eef10cb49d07345fe4d9752c16aa1219f9cd664
+busybox 1.38.0-r13 c052b732278c0ddae64ae49c1e1c0c0243a2657402a3dbd2028d6e75f24b1c8b
+busybox-binsh 1.38.0-r13 dff14c9e59422138bc9317b8a6eedaf23aae8ed05b82b02a7d3a1dbf12cad7a4
+ifupdown-ng 0.13.0-r0 07d3100701ae8aa3991792f141b405a3ac5f38b5db17bbd38fb1b90c09cc56fd
+alpine-release 3.25.1-r0 85ecb85cb10062c771184dbc3065f1c859df97ccf1de851188ca50d5ca618bfa

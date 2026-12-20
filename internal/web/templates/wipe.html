@@ -1,0 +1,9 @@
+{{define "content"}}
+<section class="card narrow">
+ <h1>{{.T "w.title"}}</h1>
+ <p>{{.T "w.intro"}}</p>
+ <form method="post" action="/wipe"><input type="hidden" name="csrf" value="{{.CSRF}}">
+  <div class="actions"><a class="button" href="/">{{.T "btn.cancel"}}</a><button class="primary danger">{{.T "w.go"}}</button></div>
+ </form>
+</section>
+{{end}}

@@ -1,0 +1,28 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+      - name: Vet and test
+        run: |
+          test -z "$(gofmt -l cmd internal tools)"
+          go vet ./...
+          go test -race ./...
+      - name: Build the image and the template
+        run: build/build.sh "0.0.0-${GITHUB_SHA::7}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kvmdr-discover-${{ github.sha }}
+          path: |
+            dist/*-oci.tar
+            dist/*_amd64.tar.xz
+          retention-days: 14

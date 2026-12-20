@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>{{.T "ov.title"}}</h1>
+<p class="lead">{{.T "ov.intro"}}</p>
+<ol class="steps">
+ <li><a href="/clusters/new">{{.T "ov.step1"}}</a></li>
+ <li><a href="/guests">{{.T "ov.step2"}}</a></li>
+ <li><a href="/questions">{{.T "ov.step3"}}</a></li>
+ <li><a href="/report">{{.T "ov.step4"}}</a></li>
+</ol>
+<div class="head-row"><h2>{{.T "ov.clusters"}}</h2><a class="button primary" href="/clusters/new">{{.T "ov.add"}}</a></div>
+{{if .D}}
+<table class="list">
+ <thead><tr><th>{{.T "col.name"}}</th><th>{{.T "col.role"}}</th><th>{{.T "col.pve"}}</th><th class="num">{{.T "col.nodes"}}</th><th class="num">{{.T "col.guests"}}</th><th>{{.T "col.status"}}</th><th></th></tr></thead>
+ <tbody>
+ {{range .D}}<tr><td>{{.Label}}</td><td>{{.Role}}</td><td>{{.Version}}</td><td class="num">{{.Nodes}}</td><td class="num">{{.Guests}}</td><td><span class="st st-{{.Status}}">{{.StatusText}}</span></td><td class="num"><a href="/clusters/{{.ID}}">{{$.T "ov.open"}}</a></td></tr>
+ {{end}}
+ </tbody>
+</table>
+{{else}}<p class="empty">{{.T "ov.empty"}}</p>{{end}}
+{{end}}

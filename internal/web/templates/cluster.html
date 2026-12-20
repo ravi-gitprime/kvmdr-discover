@@ -1,0 +1,29 @@
+{{define "content"}}
+<h1>{{.D.Label}}</h1>
+<p class="meta">{{.D.Role}} · <code>{{.D.Endpoint}}</code> · <code>{{.D.TokenID}}</code>{{with .D.Version}} · Proxmox VE {{.}}{{end}}</p>
+{{if eq .D.Status "reading"}}
+<section class="card" id="progress" data-url="/clusters/{{.D.ID}}/progress">
+ <p class="stage">{{.T "prog.overview"}}</p>
+ <div class="progress"><span></span></div>
+</section>
+{{else if eq .D.Status "done"}}
+<section class="card ok"><p><strong>{{.T "prog.done"}}</strong> {{.D.Summary}}</p>
+ <div class="actions"><a class="button primary" href="/guests">{{.T "nav.guests"}}</a></div></section>
+{{else}}
+<section class="card bad"><p>{{.D.Err}}</p></section>
+{{end}}
+{{if .D.Privs}}<p class="warn">{{.F "prog.privs" (join .D.Privs ", ")}}</p>{{end}}
+{{if .D.Warnings}}<section class="card"><h2>{{.T "prog.notes"}}</h2><ul class="notes">{{range .D.Warnings}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
+{{if ne .D.Status "reading"}}
+<section class="card">
+ <h2>{{.T "prog.again"}}</h2>
+ <p>{{.T "prog.again_intro"}}</p>
+ <form method="post" action="/clusters/{{.D.ID}}/again" class="inline" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>{{.T "add.secret"}}<input name="secret" type="password" required autocomplete="off" spellcheck="false"></label>
+  <button>{{.T "prog.again"}}</button>
+ </form>
+</section>
+{{end}}
+<form method="post" action="/clusters/{{.D.ID}}/remove" class="danger-zone"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="quiet danger">{{.T "btn.remove"}}</button></form>
+{{end}}

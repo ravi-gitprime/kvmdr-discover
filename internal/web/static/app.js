@@ -1,0 +1,66 @@
+// KVMDR Discover pages. No inline code: the content security policy allows only this file.
+(function () {
+  "use strict";
+
+  // Reading progress: poll until the read ends, then reload to show the result.
+  var prog = document.getElementById("progress");
+  if (prog) {
+    var bar = prog.querySelector(".progress span");
+    var stage = prog.querySelector(".stage");
+    var tick = function () {
+      fetch(prog.dataset.url, { credentials: "same-origin", cache: "no-store" })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d.status !== "reading") { location.reload(); return; }
+          if (typeof d.pct === "number") { bar.style.width = Math.max(2, d.pct) + "%"; }
+          if (d.stage) { stage.textContent = d.stage; }
+          setTimeout(tick, 1000);
+        })
+        .catch(function () { setTimeout(tick, 3000); });
+    };
+    tick();
+  }
+
+  // Guests: filter, protect all or none of the shown rows, set a tier for them.
+  var form = document.getElementById("guests");
+  if (form) {
+    var rows = Array.prototype.slice.call(form.querySelectorAll("tbody tr"));
+    var shown = function () { return rows.filter(function (r) { return !r.hidden; }); };
+    var count = document.getElementById("count");
+    var fmt = function (s, a, b) {
+      if (s.indexOf("%[") >= 0) { return s.replace("%[1]d", a).replace("%[2]d", b); }
+      return s.replace("%d", a).replace("%d", b);
+    };
+    var recount = function () {
+      var on = rows.filter(function (r) { return r.querySelector("input.protect").checked; }).length;
+      count.textContent = fmt(count.dataset.text, on, rows.length);
+    };
+    document.getElementById("filter").addEventListener("input", function (e) {
+      var q = e.target.value.trim().toLowerCase();
+      rows.forEach(function (r) { r.hidden = q !== "" && r.dataset.search.indexOf(q) < 0; });
+    });
+    var setAll = function (v) {
+      shown().forEach(function (r) { r.querySelector("input.protect").checked = v; });
+      recount();
+    };
+    document.getElementById("all").addEventListener("click", function () { setAll(true); });
+    document.getElementById("none").addEventListener("click", function () { setAll(false); });
+    document.getElementById("tierAll").addEventListener("change", function (e) {
+      if (!e.target.value) { return; }
+      shown().forEach(function (r) { r.querySelector("select.tier").value = e.target.value; });
+      e.target.value = "";
+    });
+    form.addEventListener("change", function (e) {
+      if (e.target.classList && e.target.classList.contains("protect")) { recount(); }
+    });
+  }
+
+  // Report: show the node list only when recovered guests run on production nodes.
+  var rep = document.getElementById("report");
+  if (rep) {
+    var nodes = document.getElementById("nodes");
+    rep.addEventListener("change", function (e) {
+      if (e.target.name === "mode") { nodes.hidden = e.target.value !== "nodes"; }
+    });
+  }
+})();

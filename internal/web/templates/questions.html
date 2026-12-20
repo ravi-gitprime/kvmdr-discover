@@ -1,0 +1,62 @@
+{{define "content"}}
+<h1>{{.T "q.title"}}</h1>
+<p class="lead">{{.T "q.intro"}}</p>
+<form method="post" action="/questions" class="card form wide" autocomplete="off">
+ <input type="hidden" name="csrf" value="{{.CSRF}}">
+ <h2>{{.T "q.contact"}}</h2>
+ <div class="grid2">
+  <label>{{.T "q.company"}}<input name="company" value="{{.D.A.Company}}" maxlength="120"></label>
+  <label>{{.T "q.name"}}<input name="contact" value="{{.D.A.Contact}}" maxlength="120"></label>
+  <label>{{.T "q.email"}}<input name="email" type="email" value="{{.D.A.Email}}" maxlength="160"></label>
+  <label>{{.T "q.phone"}}<input name="phone" value="{{.D.A.Phone}}" maxlength="40"></label>
+  <label>{{.T "q.country"}}<input name="country" value="{{.D.A.Country}}" maxlength="60"></label>
+ </div>
+
+ <h2>{{.T "q.site"}}</h2>
+ <fieldset><legend>{{.T "q.dr_site"}}</legend>
+  {{range list "existing" "planned" "none"}}<label class="check"><input type="radio" name="dr_site" value="{{.}}"{{if eq $.D.A.DRSite .}} checked{{end}}>{{$.T (print "dr." .)}}</label>{{end}}
+ </fieldset>
+ <div class="grid2">
+  <label>{{.T "q.link"}}<input name="link" inputmode="decimal" value="{{if .D.A.LinkMbps}}{{.D.A.LinkMbps}}{{end}}"></label>
+  <label>{{.T "q.distance"}}<input name="distance" inputmode="decimal" value="{{if .D.A.DistanceKm}}{{.D.A.DistanceKm}}{{end}}"></label>
+ </div>
+
+ <h2>{{.T "q.rto"}}</h2>
+ <p class="hint">{{.T "q.rto_help"}}</p>
+ <div class="grid3">
+  <label>{{.T "q.tier1"}}<select name="rto1"><option value=""></option>{{range list "15m" "1h" "4h" "24h" "unsure"}}<option value="{{.}}"{{if eq $.D.A.RTOTier1 .}} selected{{end}}>{{$.T (print "rto." .)}}</option>{{end}}</select></label>
+  <label>{{.T "q.tier2"}}<select name="rto2"><option value=""></option>{{range list "15m" "1h" "4h" "24h" "unsure"}}<option value="{{.}}"{{if eq $.D.A.RTOTier2 .}} selected{{end}}>{{$.T (print "rto." .)}}</option>{{end}}</select></label>
+  <label>{{.T "q.tier3"}}<select name="rto3"><option value=""></option>{{range list "15m" "1h" "4h" "24h" "unsure"}}<option value="{{.}}"{{if eq $.D.A.RTOTier3 .}} selected{{end}}>{{$.T (print "rto." .)}}</option>{{end}}</select></label>
+ </div>
+
+ <h2>{{.T "q.keep"}}</h2>
+ <p class="hint">{{.T "q.keep_help"}}</p>
+ <div class="grid2">
+  <label>{{.T "q.monthly"}}<input name="monthly" type="number" min="0" max="24" step="1" value="{{.D.A.ArchiveMonthly}}"></label>
+  <label>{{.T "q.yearly"}}<input name="yearly" type="number" min="0" max="10" step="1" value="{{.D.A.ArchiveYearly}}"></label>
+ </div>
+
+ <h2>{{.T "q.rules"}}</h2>
+ <fieldset><legend>{{.T "q.compliance"}}</legend>
+  <div class="checks">{{range .D.Compliance}}<label class="check"><input type="checkbox" name="compliance" value="{{.}}"{{if has $.D.A.Compliance .}} checked{{end}}>{{.}}</label>{{end}}</div>
+  <label>{{.T "q.other"}}<input name="compliance_other" value="{{.D.OtherRules}}" maxlength="200"></label>
+ </fieldset>
+
+ <h2>{{.T "q.design"}}</h2>
+ <fieldset><legend>{{.T "q.reip"}}</legend>
+  {{range list "yes" "no" "unsure"}}<label class="check"><input type="radio" name="reip" value="{{.}}"{{if eq $.D.A.ReIP .}} checked{{end}}>{{$.T .}}</label>{{end}}
+ </fieldset>
+ <label>{{.T "q.sim"}}<select name="sim"><option value=""></option>{{range list "monthly" "quarterly" "yearly" "unsure"}}<option value="{{.}}"{{if eq $.D.A.SimFrequency .}} selected{{end}}>{{$.T (print "sim." .)}}</option>{{end}}</select></label>
+ <fieldset><legend>{{.T "q.tools"}}</legend>
+  <div class="checks">{{range .D.Tools}}<label class="check"><input type="checkbox" name="tools" value="{{.}}"{{if has $.D.A.CurrentTools .}} checked{{end}}>{{if eq . "array"}}{{$.T "tool.array"}}{{else if eq . "none"}}{{$.T "tool.none"}}{{else}}{{.}}{{end}}</label>{{end}}</div>
+  <label>{{.T "q.tools_other"}}<input name="tools_other" value="{{.D.A.OtherTools}}" maxlength="200"></label>
+ </fieldset>
+ <fieldset><legend>{{.T "q.repo"}}</legend>
+  <p class="hint">{{.T "q.repo_help"}}</p>
+  {{range list "nfs" "iscsi" "fc" "unsure"}}<label class="check"><input type="radio" name="repo" value="{{.}}"{{if eq $.D.A.Repository .}} checked{{end}}>{{$.T (print "repo." .)}}</label>{{end}}
+  <label>{{.T "q.repo_free"}}<input name="repo_free" inputmode="decimal" value="{{if .D.A.RepoFreeTB}}{{.D.A.RepoFreeTB}}{{end}}"></label>
+ </fieldset>
+ <label>{{.T "q.notes"}}<textarea name="notes" rows="4" maxlength="2000">{{.D.A.Notes}}</textarea></label>
+ <div class="actions"><button class="primary">{{.T "btn.save"}}</button></div>
+</form>
+{{end}}
