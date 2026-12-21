@@ -1,5 +1,7 @@
 # KVMDR Discover
 
+![AI assisted](https://img.shields.io/badge/AI%20assisted-Claude%20%7C%20OpenAI-555)
+
 **KVMDR Discover is read only. It gathers information for DR sizing and planning, and
 changes nothing in your clusters.**
 
@@ -145,6 +147,12 @@ build/build.sh 1.0.0        # dist/: the binary, the OCI image and the classic t
 
 `go run ./cmd/mockpve` serves three fake clusters for trying Discover without a lab.
 `tools/fonts/build.sh` rebuilds the Japanese and Korean font subsets.
+
+## How it was built
+
+KVMDR Discover was built with AI coding assistants, Claude and OpenAI among them.
+The flow, the idea and parts of the core code are by Ravikumar Krishnan. The code
+is open here, so you can read it and check that it only reads your clusters.
 
 ## Licence
 
