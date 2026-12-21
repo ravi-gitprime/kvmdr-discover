@@ -217,9 +217,14 @@ type Answers struct {
 	SimFrequency   string   `json:"simulation_frequency,omitempty"`
 	CurrentTools   []string `json:"current_tools,omitempty"`
 	OtherTools     string   `json:"other_tools,omitempty"`
-	Repository     string   `json:"repository,omitempty"` // nfs, iscsi, fc, unsure
-	RepoFreeTB     float64  `json:"repository_free_tb,omitempty"`
-	Notes          string   `json:"notes,omitempty"`
+	// RepoState says whether the repository exists now (a storage Discover read) or is
+	// planned, or not attached to Proxmox (typed in).
+	RepoState string `json:"repository_state,omitempty"` // exists, planned
+	// RepoStorage is the storage chosen when it exists now: cluster ID / storage name.
+	RepoStorage string  `json:"repository_storage,omitempty"`
+	Repository  string  `json:"repository,omitempty"` // planned: nfs, iscsi, fc, unsure
+	RepoFreeTB  float64 `json:"repository_free_tb,omitempty"`
+	Notes       string  `json:"notes,omitempty"`
 }
 
 // DRTarget says where recovered guests would run.

@@ -174,6 +174,7 @@ const DiscoverMAC = "BC:24:11:DC:00:01"
 func DRSite() Env {
 	tb := uint64(1e12)
 	return Env{
+		TokenID: "root@pam!discoverdr",
 		Version: "9.1.2",
 		Cluster: "dr-cl",
 		Nodes: []Node{
@@ -183,6 +184,7 @@ func DRSite() Env {
 		Storages: []Storage{
 			{Name: "local", Type: "dir", Content: "iso,vztmpl", Total: 98 * GiB, Used: 12 * GiB},
 			{Name: "dr-thin", Type: "lvmthin", Content: "images,rootdir", Total: 40 * tb, Used: 1 * tb},
+			{Name: "dr-nfs", Type: "nfs", Shared: true, Content: "images,backup", Total: 120 * tb, Used: 30 * tb},
 		},
 		Guests: []Guest{
 			{VMID: 100, Type: "qemu", Name: "dr-dc", Node: "dr1", Running: true, Cores: 2, Mem: 4 * GiB, Disks: []string{"dr-thin:vm-100-disk-0,size=60G"}, Nets: []string{"vmbr0"}, WriteBps: 2e4, Agent: "up", FSUsed: 12 * GiB},

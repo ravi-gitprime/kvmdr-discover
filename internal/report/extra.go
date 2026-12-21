@@ -63,7 +63,7 @@ func (d *w) osLabel(g *model.Guest) string {
 	if g.Type == "lxc" && g.OSType != "" {
 		return g.OSType
 	}
-	return d.T("p.not_given")
+	return d.T("fit.unknown")
 }
 
 var storageNames = map[string]string{
@@ -113,6 +113,9 @@ type siteBox struct {
 	more           int
 	dashed         bool
 	bridgeSet      map[string]bool
+	// countKey labels the guest count on each bridge: protected guests at
+	// production, running guests at a DR site.
+	countKey string
 }
 
 const maxBridges = 8
@@ -205,8 +208,8 @@ func contains(xs []string, s string) bool {
 	return false
 }
 
-func (d *w) clusterBox(c *model.Cluster, counted func(*model.Guest) bool, extra []string) siteBox {
-	b := siteBox{eyebrow: d.T("role."+c.Role) + " · Proxmox VE " + c.Version, title: c.Label}
+func (d *w) clusterBox(c *model.Cluster, counted func(*model.Guest) bool, countKey string, extra []string) siteBox {
+	b := siteBox{eyebrow: d.T("role."+c.Role) + " · Proxmox VE " + c.Version, title: c.Label, countKey: countKey}
 	var threads int
 	var mem float64
 	for _, n := range c.Nodes {
@@ -232,7 +235,7 @@ func (d *w) diagram(r *model.Report, plan sizing.Plan) {
 		prot[p.Guest] = true
 	}
 	isProt := func(g *model.Guest) bool { return prot[g] }
-	running := func(g *model.Guest) bool { return g.Status == "running" || prot[g] }
+	running := func(g *model.Guest) bool { return g.Status == "running" }
 
 	var left, right []siteBox
 	for ci := range r.Clusters {
@@ -248,7 +251,7 @@ func (d *w) diagram(r *model.Report, plan sizing.Plan) {
 				data += float64(c.Guests[gi].UsedBytesEst)
 			}
 		}
-		left = append(left, d.clusterBox(c, isProt, []string{d.F("dia.protected", n, fmtBytes(data))}))
+		left = append(left, d.clusterBox(c, isProt, "dia.guests", []string{d.F("dia.protected", n, fmtBytes(data))}))
 	}
 	switch dir.Fit.Mode {
 	case "cluster":
@@ -263,7 +266,7 @@ func (d *w) diagram(r *model.Report, plan sizing.Plan) {
 					free += float64(n.MemTotal - n.MemUsed)
 				}
 			}
-			right = append(right, d.clusterBox(c, running, []string{d.F("dia.free_ram", fmtGiB(free))}))
+			right = append(right, d.clusterBox(c, running, "dia.running", []string{d.F("dia.free_ram", fmtGiB(free))}))
 		}
 	case "nodes":
 		b := siteBox{eyebrow: d.T("p.dr_nodes"), title: d.T("p.dr_nodes"), bridgeSet: map[string]bool{}}
@@ -427,7 +430,11 @@ func (d *w) diagram(r *model.Report, plan sizing.Plan) {
 			case br.unmatched:
 				right = d.T("dia.needs_map")
 			case br.guests > 0:
-				right = d.F("dia.guests", br.guests)
+				key := b.countKey
+				if key == "" {
+					key = "dia.guests"
+				}
+				right = d.F(key, br.guests)
 			}
 			rwid := d.width(right, 6.8, strong)
 			if right != "" {
@@ -532,15 +539,19 @@ func (d *w) diagram(r *model.Report, plan sizing.Plan) {
 		d.pdf.RoundedRect(rx, ry, boxW, repoH, 2.4, "1234", "FD")
 		d.color(cAcc)
 		d.draw(rx+4, ry+5.4, d.T("dia.repo"), 6.8, strong)
+		info := sizing.Repo(r)
 		kind := d.T("p.not_given")
-		if k := r.Answers.Repository; k != "" && k != "unsure" {
-			kind = d.T("repo." + k)
+		switch {
+		case info.Found != nil:
+			kind = d.F("dia.repo_found", info.Found.Storage, d.T("rtype."+info.Found.Type))
+		case info.Kind != "" && info.Kind != "unsure":
+			kind = d.T("repo." + info.Kind)
 		}
 		d.color(cInk)
 		d.draw(rx+4, ry+10.4, fitText(d, kind, boxW-8, 8.6, strong), 8.6, strong)
 		need := d.F("dia.repo_need", fmtBytes(plan.Store.Share))
-		if r.Answers.RepoFreeTB > 0 {
-			need += " · " + d.F("dia.repo_free", fmtBytes(r.Answers.RepoFreeTB*1e12))
+		if info.Free >= 0 {
+			need += " · " + d.F("dia.repo_free", fmtBytes(info.Free))
 		}
 		d.color(cMuted)
 		d.draw(rx+4, ry+14.6, fitText(d, need, boxW-8, 7, body), 7, body)
@@ -617,7 +628,7 @@ func (d *w) readiness(r *model.Report) {
 		if nics == "" {
 			nics = d.T("none")
 		}
-		bus := d.T("p.not_given")
+		bus := d.T("fit.unknown")
 		if g.BootBus != "" {
 			bus = d.T("bus." + g.BootBus)
 		}
@@ -806,4 +817,41 @@ func (d *w) bothLine(r *model.Report, plan sizing.Plan) []string {
 		return nil
 	}
 	return []string{d.F("mkt.both", d.andList(dr), d.andList(prod))}
+}
+
+// repoSub is the line under the repository tile: the storage it lives on when it
+// exists now, the planned kind, or the kinds it can be.
+func (d *w) repoSub(info sizing.RepoInfo) string {
+	switch {
+	case info.Found != nil:
+		return info.Found.Storage + " · " + d.T("rtype."+info.Found.Type)
+	case info.Kind != "" && info.Kind != "unsure":
+		return d.T("repo." + info.Kind)
+	}
+	return "NFS · iSCSI · FC"
+}
+
+// repoAnswer is the repository answer as the report lists it.
+func (d *w) repoAnswer(r *model.Report) (where, free string) {
+	info := sizing.Repo(r)
+	switch {
+	case info.Found != nil:
+		where = d.F("repo.found", info.Found.Storage, info.Found.ClusterLabel, d.T("rtype."+info.Found.Type))
+		free = d.T("repo.free_unknown")
+		if info.Free >= 0 {
+			free = d.F("repo.free_found", fmtBytes(info.Free))
+		}
+	case info.State == sizing.RepoPlanned:
+		where = d.T("repo.planned")
+		if k := info.Kind; k != "" {
+			where = d.T("repo."+k) + " · " + where
+		}
+		free = d.T("p.not_given")
+		if info.Free >= 0 {
+			free = fmtBytes(info.Free)
+		}
+	default:
+		where, free = d.T("p.not_given"), d.T("p.not_given")
+	}
+	return where, free
 }

@@ -2,9 +2,12 @@
 <section class="card narrow">
  <h1>{{.T "login.title"}}</h1>
  <p>{{.T "login.intro"}}</p>
+ <p class="readonly">{{.T "legal.readonly"}}</p>
  <form method="post" action="/login" autocomplete="off">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <label>{{.T "login.code"}}<input name="code" class="code" required autofocus autocapitalize="characters" spellcheck="false" maxlength="40"></label>
+  <label class="check agree"><input type="checkbox" name="agree" value="1" required>{{.T "login.agree"}}</label>
+  <p class="hint"><a href="/terms?lang={{.Lang}}" target="_blank" rel="noopener">{{.T "terms.read"}}</a></p>
   <div class="actions"><button class="primary">{{.T "login.submit"}}</button></div>
  </form>
 </section>

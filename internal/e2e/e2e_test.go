@@ -192,6 +192,14 @@ func TestReadAndReport(t *testing.T) {
 	out := os.Getenv("DISCOVER_OUT")
 	for _, both := range []bool{false, true} {
 		rep.Clusters[1].Guests[1].Protect = both // dr-files, protected back to production
+		// one way: a planned repository; both ways: one that exists on the DR site's NFS
+		rep.Answers.RepoState, rep.Answers.RepoStorage = sizing.RepoPlanned, ""
+		if both {
+			rep.Answers.RepoState, rep.Answers.RepoStorage = sizing.RepoExists, sizing.RepoKey(rep.Clusters[1].ID, "dr-nfs")
+			if info := sizing.Repo(rep); info.Found == nil || info.Free != 90e12 {
+				t.Fatalf("repository on dr-nfs not found: %+v", info)
+			}
+		}
 		plan := sizing.MakePlan(rep)
 		if plan.Both() != both {
 			t.Fatalf("both ways: %v", plan.Both())

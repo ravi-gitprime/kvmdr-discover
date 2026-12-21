@@ -51,10 +51,18 @@
   <div class="checks">{{range .D.Tools}}<label class="check"><input type="checkbox" name="tools" value="{{.}}"{{if has $.D.A.CurrentTools .}} checked{{end}}>{{if eq . "array"}}{{$.T "tool.array"}}{{else if eq . "none"}}{{$.T "tool.none"}}{{else}}{{.}}{{end}}</label>{{end}}</div>
   <label>{{.T "q.tools_other"}}<input name="tools_other" value="{{.D.A.OtherTools}}" maxlength="200"></label>
  </fieldset>
- <fieldset><legend>{{.T "q.repo"}}</legend>
+ <fieldset id="repoSet"><legend>{{.T "q.repo"}}</legend>
   <p class="hint">{{.T "q.repo_help"}}</p>
-  {{range list "nfs" "iscsi" "fc" "unsure"}}<label class="check"><input type="radio" name="repo" value="{{.}}"{{if eq $.D.A.Repository .}} checked{{end}}>{{$.T (print "repo." .)}}</label>{{end}}
-  <label>{{.T "q.repo_free"}}<input name="repo_free" inputmode="decimal" value="{{if .D.A.RepoFreeTB}}{{.D.A.RepoFreeTB}}{{end}}"></label>
+  <label class="check"><input type="radio" name="repo_state" value="exists"{{if eq .D.RepoState "exists"}} checked{{end}}{{if not .D.RepoChoices}} disabled{{end}}>{{.T "repo.exists"}}</label>
+  <div class="sub" data-state="exists">
+   {{if .D.RepoChoices}}<label>{{.T "q.repo_storage"}}<select name="repo_storage"><option value="">{{.T "q.repo_pick"}}</option>{{range .D.RepoChoices}}<option value="{{.Key}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select></label>
+   {{else}}<p class="hint">{{.T "repo.none_found"}}</p>{{end}}
+  </div>
+  <label class="check"><input type="radio" name="repo_state" value="planned"{{if eq .D.RepoState "planned"}} checked{{end}}>{{.T "repo.planned"}}</label>
+  <div class="sub" data-state="planned">
+   {{range list "nfs" "iscsi" "fc" "unsure"}}<label class="check"><input type="radio" name="repo" value="{{.}}"{{if eq $.D.A.Repository .}} checked{{end}}>{{$.T (print "repo." .)}}</label>{{end}}
+   <label>{{.T "q.repo_free"}}<input name="repo_free" inputmode="decimal" value="{{if .D.A.RepoFreeTB}}{{.D.A.RepoFreeTB}}{{end}}"></label>
+  </div>
  </fieldset>
  <label>{{.T "q.notes"}}<textarea name="notes" rows="4" maxlength="2000">{{.D.A.Notes}}</textarea></label>
  <div class="actions"><button class="primary">{{.T "btn.save"}}</button></div>

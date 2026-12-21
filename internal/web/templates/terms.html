@@ -1,0 +1,11 @@
+{{define "content"}}
+<section class="card narrow terms">
+ <h1>{{.T "terms.heading"}}</h1>
+ <ol>
+  {{range list "1" "2" "3" "4" "5" "6" "7"}}<li><strong>{{$.T (print "terms." . "h")}}</strong> {{$.T (print "terms." .)}}</li>
+  {{end}}
+ </ol>
+ <p>{{.T "terms.company"}}</p>
+ <p class="hint">{{.T "terms.version"}}</p>
+</section>
+{{end}}

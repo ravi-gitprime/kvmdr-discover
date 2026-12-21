@@ -61,6 +61,7 @@ main { padding-bottom: 40px; }
 .help ol { padding-left: 20px; }
 .help li { margin-bottom: 6px; }
 .help pre { background: var(--night); color: #ecebe8; padding: 12px 14px; border-radius: 10px; overflow-x: auto; white-space: pre; }
+.help .cmd .hint { margin: 10px 0 4px; font-weight: 600; }
 .form label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 0; }
 .form label small { display: block; font-weight: 400; color: var(--muted); font-size: 12.5px; margin-top: 4px; }
 input, select, textarea { font: inherit; font-weight: 400; color: var(--ink); }
@@ -162,3 +163,9 @@ table.guests tr.site th { text-align: left; background: var(--soft, #f5f4f2); co
 .card.found h3 { font-size: 15px; margin: 18px 0 4px; }
 .card.found table.list { margin-top: 6px; }
 .checks .check.all { font-weight: 600; }
+.readonly { color: var(--muted); font-size: 13px; border-left: 0; margin: 8px 0 14px; }
+.check.agree { margin-top: 12px; }
+.terms ol { padding-left: 20px; }
+.terms li { margin-bottom: 10px; line-height: 1.5; }
+.foot a { color: inherit; }
+#repoSet .sub { margin: 4px 0 10px 26px; }

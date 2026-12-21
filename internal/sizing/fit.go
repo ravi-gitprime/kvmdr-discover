@@ -110,11 +110,7 @@ func drFit(r *model.Report, prot []GuestRef, st Storage) Fit {
 			}
 		}
 	}
-	repo := -1.0
-	if r.Answers.RepoFreeTB > 0 {
-		repo = r.Answers.RepoFreeTB * 1e12
-	}
-	return fitOn(mode, prot, drNodes, st, repo)
+	return fitOn(mode, prot, drNodes, st, Repo(r).Free)
 }
 
 // backFit checks the production site for the DR site's own guests, when replication
@@ -269,7 +265,8 @@ func fitOn(mode string, prot []GuestRef, drNodes []nodeRef, st Storage, repoFree
 	f.Checks = append(f.Checks, stype)
 	f.Checks = append(f.Checks, Check{Key: "storage", Need: st.Target, Have: targetFree, Status: ratioStatus(st.Target, targetFree)})
 
-	// Repository: only known if the customer told us its free space.
+	// Repository: known when Discover read the storage it lives on, or the customer
+	// told us its free space.
 	repo := Check{Key: "repository", Need: st.Share, Status: Unknown}
 	if repoFree >= 0 {
 		repo.Have = repoFree

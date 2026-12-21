@@ -2,6 +2,7 @@ package sizing
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/ravi-gitprime/kvmdr-discover/internal/model"
@@ -112,5 +113,50 @@ func TestPlanBothWays(t *testing.T) {
 		if c.Key == "repository" && c.Status != Unknown {
 			t.Errorf("the repository at production was not asked about: %s", c.Status)
 		}
+	}
+}
+
+func TestRepository(t *testing.T) {
+	r := &model.Report{Clusters: []model.Cluster{
+		{ID: "p", Label: "Head office", Role: model.RoleProduction, Storages: []model.Storage{
+			{Name: "local", Type: "dir", Total: 100, Used: 10},
+			{Name: "san", Type: "lvm", Shared: true, Total: 8e12, Used: 2e12},
+			{Name: "thick", Type: "lvm", Total: 1e12},
+			{Name: "ceph", Type: "rbd", Shared: true, Total: 9e12},
+			{Name: "pbs", Type: "pbs", Shared: true, Total: 9e12},
+			{Name: "lun", Type: "iscsi", Shared: true},
+		}},
+		{ID: "d", Label: "Osaka DR", Role: model.RoleDR, Storages: []model.Storage{
+			{Name: "nfs", Type: "nfs", Shared: true, Total: 120e12, Used: 30e12},
+			{Name: "mnt", Type: "dir", Shared: true, Total: 5e12, Used: 6e12},
+		}},
+	}}
+	var got []string
+	for _, c := range RepoChoices(r) {
+		got = append(got, c.ClusterLabel+"/"+c.Storage)
+	}
+	if strings.Join(got, " ") != "Osaka DR/mnt Osaka DR/nfs Head office/lun Head office/san" {
+		t.Fatalf("choices: %v", got)
+	}
+	ch := RepoChoices(r)
+	if ch[0].Free != 0 || ch[1].Free != 90e12 || ch[2].Free != -1 {
+		t.Fatalf("free: %v %v %v", ch[0].Free, ch[1].Free, ch[2].Free)
+	}
+
+	r.Answers = model.Answers{RepoState: RepoExists, RepoStorage: RepoKey("d", "nfs"), Repository: "fc", RepoFreeTB: 1}
+	if info := Repo(r); info.Found == nil || info.Found.Storage != "nfs" || info.Free != 90e12 {
+		t.Fatalf("exists: %+v", info)
+	}
+	r.Answers = model.Answers{RepoState: RepoExists, RepoStorage: RepoKey("d", "gone")}
+	if info := Repo(r); info.State != "" || info.Free != -1 {
+		t.Fatalf("a storage no longer found counts as not answered: %+v", info)
+	}
+	r.Answers = model.Answers{Repository: "fc", RepoFreeTB: 2} // saved before 1.0.2
+	if info := Repo(r); info.State != RepoPlanned || info.Kind != "fc" || info.Free != 2e12 {
+		t.Fatalf("planned: %+v", info)
+	}
+	r.Answers = model.Answers{}
+	if info := Repo(r); info.State != "" || info.Free != -1 {
+		t.Fatalf("none: %+v", info)
 	}
 }

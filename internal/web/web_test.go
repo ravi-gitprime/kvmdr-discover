@@ -76,7 +76,7 @@ func (x *tc) csrf() string {
 
 func (x *tc) login() {
 	x.t.Helper()
-	r, _ := x.post("/login", url.Values{"code": {"abcd-efgh-jkmn"}, "lang": {"en"}})
+	r, _ := x.post("/login", url.Values{"code": {"abcd-efgh-jkmn"}, "lang": {"en"}, "agree": {"1"}})
 	if r.StatusCode != http.StatusSeeOther {
 		x.t.Fatalf("sign in: %d", r.StatusCode)
 	}
@@ -96,7 +96,7 @@ func TestSignInAndHeaders(t *testing.T) {
 	if strings.Contains(body, "<script>") || strings.Contains(body, " style=") || strings.Contains(body, "onclick") {
 		t.Fatal("inline code or style in a page")
 	}
-	r, _ = x.post("/login", url.Values{"code": {"WRONG CODE 12"}})
+	r, _ = x.post("/login", url.Values{"code": {"WRONG CODE 12"}, "agree": {"1"}})
 	if r.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("wrong code: %d", r.StatusCode)
 	}
@@ -117,9 +117,62 @@ func TestSignInAndHeaders(t *testing.T) {
 	}
 }
 
+func TestTermsAndReadOnly(t *testing.T) {
+	x := newTC(t)
+	_, body := x.get("/login")
+	for _, want := range []string{"KVMDR Discover is read only.", `name="agree"`, `href="/terms?lang=en"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("sign in page lacks %s", want)
+		}
+	}
+	// the right code without agreeing to the terms does not sign in
+	r, out := x.post("/login", url.Values{"code": {code}, "lang": {"en"}})
+	if r.StatusCode != http.StatusBadRequest || !strings.Contains(string(out), "agree to the terms of use") {
+		t.Fatalf("sign in without agreeing: %d", r.StatusCode)
+	}
+	// the terms can be read before signing in, in each language
+	for lang, want := range map[string]string{"en": "England and Wales", "ja": "イングランドおよびウェールズ", "ko": "잉글랜드 및 웨일스"} {
+		r, page := x.get("/terms?lang=" + lang)
+		if r.StatusCode != 200 || !strings.Contains(page, want) || !strings.Contains(page, "17289429") {
+			t.Fatalf("terms page %s: %d", lang, r.StatusCode)
+		}
+		if !strings.Contains(page, `href="/terms?lang=ko"`) {
+			t.Fatalf("terms page %s: language links do not stay on the terms", lang)
+		}
+	}
+	x.login()
+	r, page := x.get("/terms")
+	if r.StatusCode != 200 || !strings.Contains(page, `href="/guests"`) {
+		t.Fatal("terms page signed in has no navigation")
+	}
+	_, page = x.get("/clusters/new")
+	if !strings.Contains(page, "KVMDR Discover is read only.") {
+		t.Fatal("Add page has no read only note")
+	}
+}
+
+func TestAddPageTokens(t *testing.T) {
+	x := newTC(t)
+	x.login()
+	_, page := x.get("/clusters/new")
+	for _, want := range []string{`value="root@pam!discoverprod"`, "pveum user token remove root@pam discoverprod 2&gt;/dev/null",
+		"pveum user token add root@pam discoverprod --privsep 1", "pveum user token remove root@pam discoverdr 2&gt;/dev/null"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("Add page lacks %s", want)
+		}
+	}
+	if !strings.Contains(page, `<div class="cmd" data-role="dr" hidden>`) || strings.Contains(page, `data-role="production" hidden`) {
+		t.Fatal("production commands should show, DR site commands hide")
+	}
+	_, page = x.get("/clusters/new?role=dr")
+	if !strings.Contains(page, `name="token_id" id="tokenID" value="root@pam!discoverdr"`) || !strings.Contains(page, `<div class="cmd" data-role="production" hidden>`) {
+		t.Fatal("DR site Add page should default to the discoverdr token and its commands")
+	}
+}
+
 func TestCookieFlags(t *testing.T) {
 	x := newTC(t)
-	r, _ := x.post("/login", url.Values{"code": {code}})
+	r, _ := x.post("/login", url.Values{"code": {code}, "agree": {"1"}})
 	sc := r.Header.Get("Set-Cookie")
 	for _, want := range []string{"__Host-kd=", "Path=/", "HttpOnly", "Secure", "SameSite=Strict"} {
 		if !strings.Contains(sc, want) {
@@ -131,9 +184,9 @@ func TestCookieFlags(t *testing.T) {
 func TestSignInLimit(t *testing.T) {
 	x := newTC(t)
 	for i := 0; i < 5; i++ {
-		x.post("/login", url.Values{"code": {"NOPE NOPE NOPE"}})
+		x.post("/login", url.Values{"code": {"NOPE NOPE NOPE"}, "agree": {"1"}})
 	}
-	r, _ := x.post("/login", url.Values{"code": {code}})
+	r, _ := x.post("/login", url.Values{"code": {code}, "agree": {"1"}})
 	if r.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("sixth try within a minute: %d", r.StatusCode)
 	}
@@ -314,6 +367,44 @@ func TestFullFlow(t *testing.T) {
 	}
 	if _, qp = x.get("/questions"); strings.Count(qp, `name="compliance" value=`) != 9 || strings.Count(qp, "checked") < 10 {
 		t.Fatal("Select all did not tick every rule")
+	}
+
+	// the repository: the storages Discover found, DR site first; only those can be chosen
+	if !strings.Contains(qp, `name="repo_state" value="exists"`) || strings.Contains(qp, `value="exists" disabled`) {
+		t.Fatal("Exists now should be offered: the sites have NFS and shared LVM storage")
+	}
+	nfs, lvm := strings.Index(qp, "Osaka DR · dr-nfs · NFS · 90.0 TB free"), strings.Index(qp, "Head office · san-lvm · Shared LVM on FC or iSCSI")
+	if nfs < 0 || lvm < 0 || nfs > lvm || strings.Contains(qp, "· local ·") || strings.Contains(qp, "· pbs ·") {
+		t.Fatalf("repository choices wrong: nfs %d, lvm %d", nfs, lvm)
+	}
+	base := url.Values{"csrf": {tok}, "company": {"Contoso"}, "email": {"it@contoso.example"}, "monthly": {"6"}, "link": {"1000"}, "compliance_all": {"1"}}
+	with := func(kv ...string) url.Values {
+		v := url.Values{}
+		for k, x := range base {
+			v[k] = x
+		}
+		for i := 0; i+1 < len(kv); i += 2 {
+			v.Set(kv[i], kv[i+1])
+		}
+		return v
+	}
+	r, out := x.post("/questions", with("repo_state", "exists", "repo_storage", "nope/elsewhere"))
+	if r.StatusCode != http.StatusBadRequest || !strings.Contains(string(out), "Choose the storage that holds the repository") {
+		t.Fatalf("a storage Discover did not find was accepted: %d", r.StatusCode)
+	}
+	key := regexp.MustCompile(`<option value="([^"]+/dr-nfs)"`).FindStringSubmatch(qp)
+	if key == nil {
+		t.Fatal("no dr-nfs option")
+	}
+	r, _ = x.post("/questions", with("repo_state", "exists", "repo_storage", key[1], "repo", "fc", "repo_free", "5"))
+	if r.Header.Get("Location") != "/report" {
+		t.Fatalf("existing repository not saved: %d", r.StatusCode)
+	}
+	if _, rp = x.get("/report"); !strings.Contains(rp, "dr-nfs · NFS") {
+		t.Fatal("repository tile does not name the storage it exists on")
+	}
+	if _, qp = x.get("/questions"); !strings.Contains(qp, `value="exists" checked`) || !strings.Contains(qp, `/dr-nfs" selected`) || strings.Contains(qp, `name="repo" value="fc" checked`) {
+		t.Fatal("existing repository answer not kept, or the typed kind kept with it")
 	}
 	r, pdf := x.post("/report", url.Values{"csrf": {tok}, "action": {"pdf"}, "mode": {"cluster"}, "basis": {"used"}, "rep_lang": {"ko"}})
 	if r.StatusCode != 200 || r.Header.Get("Content-Type") != "application/pdf" || !bytes.HasPrefix(pdf, []byte("%PDF")) {

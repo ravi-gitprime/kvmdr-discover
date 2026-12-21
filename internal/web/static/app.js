@@ -64,6 +64,38 @@
     });
   }
 
+  // Add a cluster: show the token commands for the chosen role, and swap the token ID
+  // with it while it still holds a default.
+  var tokenID = document.getElementById("tokenID");
+  if (tokenID) {
+    var cmds = Array.prototype.slice.call(document.querySelectorAll(".cmd[data-role]"));
+    var roles = Array.prototype.slice.call(document.querySelectorAll("input[name=role]"));
+    roles.forEach(function (r) {
+      r.addEventListener("change", function () {
+        if (!r.checked) { return; }
+        cmds.forEach(function (c) { c.hidden = c.dataset.role !== r.value; });
+        var v = tokenID.value.trim();
+        if (v === "" || v === tokenID.dataset.production || v === tokenID.dataset.dr) {
+          tokenID.value = r.value === "dr" ? tokenID.dataset.dr : tokenID.dataset.production;
+        }
+      });
+    });
+  }
+
+  // Questions: the repository's storage is picked when it exists now, typed when it is
+  // planned; show the part for the chosen answer only.
+  var repoSet = document.getElementById("repoSet");
+  if (repoSet) {
+    var states = Array.prototype.slice.call(repoSet.querySelectorAll("input[name=repo_state]"));
+    var subs = Array.prototype.slice.call(repoSet.querySelectorAll(".sub[data-state]"));
+    var showRepo = function () {
+      var on = states.filter(function (x) { return x.checked; })[0];
+      subs.forEach(function (d) { d.hidden = !on || d.dataset.state !== on.value; });
+    };
+    states.forEach(function (x) { x.addEventListener("change", showRepo); });
+    showRepo();
+  }
+
   // Questions: Select all ticks every listed rule; untick one and Select all goes off.
   var rulesAll = document.getElementById("rulesAll");
   if (rulesAll) {

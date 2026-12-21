@@ -86,6 +86,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", cacheable(http.FileServer(http.FS(static)))))
 	s.mux.Handle("GET /fonts/", http.StripPrefix("/fonts/", cacheable(http.FileServer(http.FS(onlyFonts{assets.Files})))))
 	s.mux.HandleFunc("GET /login", s.loginPage)
+	s.mux.HandleFunc("GET /terms", s.termsPage)
 	s.mux.HandleFunc("POST /login", s.loginPost)
 	s.mux.HandleFunc("POST /logout", s.auth(s.logout))
 	s.mux.HandleFunc("POST /lang", s.auth(s.setLang))
@@ -352,6 +353,12 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "login", p)
 		return
 	}
+	if r.PostForm.Get("agree") != "1" {
+		p.Error = i18n.T(lang, "login.agree_needed")
+		w.WriteHeader(http.StatusBadRequest)
+		s.render(w, "login", p)
+		return
+	}
 	got := normCode(r.PostForm.Get("code"))
 	if s.code == "" || subtle.ConstantTimeCompare([]byte(got), []byte(s.code)) != 1 {
 		s.lim.fail(ip)
@@ -364,6 +371,25 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	id, _ := s.sess.create(lang)
 	setCookie(w, id, 0)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// termsPage shows the terms of use. It is open before sign in, so people can read
+// what they agree to; signed in, it keeps the session's pages and language.
+func (s *Server) termsPage(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(cookieName); err == nil {
+		if se := s.sess.get(c.Value); se != nil {
+			p := s.authPage(r, ctxSession{id: c.Value, se: se}, "", "terms.title")
+			s.render(w, "terms", p)
+			return
+		}
+	}
+	lang := langFrom(r)
+	if l := r.URL.Query().Get("lang"); l != "" {
+		lang = i18n.Norm(l)
+	}
+	p := s.newPage(lang, "", "terms.title")
+	p.Path = "/terms"
+	s.render(w, "terms", p)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, cs ctxSession) {

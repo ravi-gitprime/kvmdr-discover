@@ -98,7 +98,7 @@ type Server struct {
 // Start serves env on a local TLS port.
 func Start(env Env) *Server {
 	if env.TokenID == "" {
-		env.TokenID = "root@pam!discover"
+		env.TokenID = "root@pam!discoverprod"
 	}
 	if env.Secret == "" {
 		env.Secret = "5a1d3e2c-7b4f-4c1a-9e8d-0f6b2a3c4d5e"

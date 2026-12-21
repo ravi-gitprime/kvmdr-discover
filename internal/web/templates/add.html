@@ -1,6 +1,7 @@
 {{define "content"}}
 <h1>{{.T "add.title"}}</h1>
 <p class="lead">{{.T "add.intro"}}</p>
+<p class="readonly">{{.T "legal.readonly"}}</p>
 <div class="cols">
  <form method="post" action="/clusters/new" class="card form" autocomplete="off">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -10,7 +11,7 @@
    <label class="check"><input type="radio" name="role" value="dr"{{if eq .D.Role "dr"}} checked{{end}}>{{.T "role.dr"}}</label>
   </fieldset>
   <label>{{.T "add.address"}}<input name="address" value="{{.D.Address}}" required placeholder="192.168.1.10" spellcheck="false" autocapitalize="off"><small>{{.T "add.address_help"}}</small></label>
-  <label>{{.T "add.token_id"}}<input name="token_id" value="{{.D.TokenID}}" required spellcheck="false" autocapitalize="off"><small>{{.T "add.token_id_help"}}</small></label>
+  <label>{{.T "add.token_id"}}<input name="token_id" id="tokenID" value="{{.D.TokenID}}" required spellcheck="false" autocapitalize="off" data-production="root@pam!discoverprod" data-dr="root@pam!discoverdr"><small>{{.T "add.token_id_help"}}</small></label>
   <label>{{.T "add.secret"}}<input name="secret" type="password" required spellcheck="false" autocomplete="off"><small>{{.T "add.secret_help"}}</small></label>
   <div class="actions"><a class="button" href="/">{{.T "btn.cancel"}}</a><button class="primary">{{.T "add.check"}}</button></div>
  </form>
@@ -18,8 +19,18 @@
   <h2>{{.T "add.howto"}}</h2>
   <ol><li>{{.T "add.howto1"}}</li><li>{{.T "add.howto2"}}</li><li>{{.T "add.howto3"}}</li><li>{{.T "add.howto4"}}</li></ol>
   <p>{{.T "add.howto_cli"}}</p>
-  <pre><code>pveum user token add root@pam discover --privsep 1
-pveum acl modify / --tokens 'root@pam!discover' --roles PVEAuditor</code></pre>
+  <div class="cmd" data-role="production"{{if eq .D.Role "dr"}} hidden{{end}}>
+   <p class="hint">{{.T "role.production"}}</p>
+   <pre><code>pveum user token remove root@pam discoverprod 2&gt;/dev/null
+pveum user token add root@pam discoverprod --privsep 1
+pveum acl modify / --tokens 'root@pam!discoverprod' --roles PVEAuditor</code></pre>
+  </div>
+  <div class="cmd" data-role="dr"{{if ne .D.Role "dr"}} hidden{{end}}>
+   <p class="hint">{{.T "role.dr"}}</p>
+   <pre><code>pveum user token remove root@pam discoverdr 2&gt;/dev/null
+pveum user token add root@pam discoverdr --privsep 1
+pveum acl modify / --tokens 'root@pam!discoverdr' --roles PVEAuditor</code></pre>
+  </div>
  </aside>
 </div>
 {{end}}

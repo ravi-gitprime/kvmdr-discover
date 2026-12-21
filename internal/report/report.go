@@ -225,6 +225,36 @@ type tableOpts struct {
 	noHead bool
 }
 
+// tableH is the height a table of plain rows takes, with its header.
+func (d *w) tableH(cols []col, rows [][]string, size float64) float64 {
+	var share float64
+	for _, c := range cols {
+		share += c.w
+	}
+	total := d.width100()
+	padX, padY := 1.8, 1.25
+	lines := func(row []string, sz float64, st style) int {
+		n := 1
+		for i, c := range cols {
+			if i < len(row) {
+				if k := len(d.wrap(row[i], total*c.w/share-2*padX, sz, st)); k > n {
+					n = k
+				}
+			}
+		}
+		return n
+	}
+	titles := make([]string, len(cols))
+	for i, c := range cols {
+		titles[i] = c.title
+	}
+	h := float64(lines(titles, size-0.6, strong))*lineH(size-0.6) + 2*padY
+	for _, r := range rows {
+		h += float64(lines(r, size, strong))*lineH(size) + 2*padY
+	}
+	return h
+}
+
 func (d *w) table(cols []col, rows [][]string, o tableOpts) {
 	if o.size == 0 {
 		o.size = 8
@@ -409,7 +439,7 @@ func (d *w) cover(r *model.Report, plan sizing.Plan) {
 		{d.T("tile.avg"), fmtMbps(plan.AvgMbps), avgSub, cInk},
 		{d.T("tile.peak"), fmtMbps(plan.PeakMbps), d.T("p.peak"), cInk},
 		{d.T("tile.dr"), fmtBytes(st.Target), d.T("p.storage_types"), cInk},
-		{d.T("tile.repo"), fmtBytes(st.Share), "NFS · iSCSI · FC", cInk},
+		{d.T("tile.repo"), fmtBytes(st.Share), d.repoSub(sizing.Repo(r)), cInk},
 		{d.T("tile.total"), fmtBytes(st.Total), d.F("p.ratio_total", st.Ratio), cInk},
 		{d.T("tile.site"), statusText, siteSub(d, r, plan.Dirs[0].Fit), statusColor},
 	}
@@ -445,9 +475,11 @@ func (d *w) cover(r *model.Report, plan sizing.Plan) {
 		d.para(d.T("p.anon_note"), 8, body, cMuted)
 	}
 
-	// bottom note
+	// bottom notes: read only, then where to send the report
 	d.color(cMuted)
-	d.y = 262
+	d.y = maxf(d.y+4, 254)
+	d.paraAt(16, 178, d.T("legal.readonly"), 8.4, body, cMuted)
+	d.y = maxf(d.y+1.5, 262)
 	d.paraAt(16, 178, d.T("p.next1"), 8.4, body, cMuted)
 }
 
@@ -949,26 +981,41 @@ func (d *w) fitDir(r *model.Report, dir sizing.Direction) {
 		rows = append(rows, []string{d.T("chk." + c.Key), need, have, d.T("fit." + c.Status)})
 		status = append(status, c.Status)
 	}
-	d.table([]col{{d.T("col.check"), 38, 'L'}, {d.T("col.need"), 20, 'R'}, {d.T("col.have"), 24, 'R'}, {d.T("col.result"), 12, 'L'}}, rows, tableOpts{
+	type note struct {
+		text string
+		c    rgb
+	}
+	var notes []note
+	for _, c := range fit.Checks {
+		switch {
+		case c.Key == "cpu" && c.Have > 0:
+			notes = append(notes, note{d.F("p.cpu_note", c.Need/c.Have), cInk})
+		case c.Key == "placement" && len(c.Missing) > 0:
+			notes = append(notes, note{d.F("p.unplaced", strings.Join(c.Missing, ", ")), cInk})
+		case c.Key == "networks" && len(c.Missing) > 0 && c.Status != sizing.Unknown:
+			notes = append(notes, note{d.F("p.missing_nets", strings.Join(c.Missing, ", ")), cInk})
+		case c.Key == "repository" && c.Status == sizing.Unknown && fit.Mode == "back":
+			notes = append(notes, note{d.F("p.repo_unknown_back", strings.Join(dir.ToSites, ", ")), cMuted})
+		case c.Key == "repository" && c.Status == sizing.Unknown:
+			notes = append(notes, note{d.T("p.repo_unknown"), cMuted})
+		}
+	}
+	// The notes explain the table, so they start on the same page as it.
+	cols := []col{{d.T("col.check"), 38, 'L'}, {d.T("col.need"), 20, 'R'}, {d.T("col.have"), 24, 'R'}, {d.T("col.result"), 12, 'L'}}
+	h := d.tableH(cols, rows, 8)
+	for _, n := range notes {
+		h += float64(len(d.wrap(n.text, d.width100(), 8.4, body))) * lineH(8.4)
+	}
+	d.ensure(h + 2)
+	d.table(cols, rows, tableOpts{
 		style: func(ri, ci int) (cellStyle, bool) {
 			if ci == 3 {
 				return cellStyle{st: strong, color: statusRGB(status[ri])}, true
 			}
 			return cellStyle{}, false
 		}})
-	for _, c := range fit.Checks {
-		switch {
-		case c.Key == "cpu" && c.Have > 0:
-			d.para(d.F("p.cpu_note", c.Need/c.Have), 8.4, body, cInk)
-		case c.Key == "placement" && len(c.Missing) > 0:
-			d.para(d.F("p.unplaced", strings.Join(c.Missing, ", ")), 8.4, body, cInk)
-		case c.Key == "networks" && len(c.Missing) > 0 && c.Status != sizing.Unknown:
-			d.para(d.F("p.missing_nets", strings.Join(c.Missing, ", ")), 8.4, body, cInk)
-		case c.Key == "repository" && c.Status == sizing.Unknown && fit.Mode == "back":
-			d.para(d.F("p.repo_unknown_back", strings.Join(dir.ToSites, ", ")), 8.4, body, cMuted)
-		case c.Key == "repository" && c.Status == sizing.Unknown:
-			d.para(d.T("p.repo_unknown"), 8.4, body, cMuted)
-		}
+	for _, n := range notes {
+		d.para(n.text, 8.4, body, n.c)
 	}
 	d.sub(d.T("p.dr_nodes"))
 	rows = nil
@@ -1008,6 +1055,7 @@ func (d *w) answers(r *model.Report, plan sizing.Plan) {
 		}
 		return strings.Join(xs, ", ")
 	}
+	repoWhere, repoFree := d.repoAnswer(r)
 	reip := map[string]string{"yes": d.T("yes"), "no": d.T("no"), "unsure": d.T("unsure")}[a.ReIP]
 	if reip == "" {
 		reip = d.T("p.not_given")
@@ -1025,8 +1073,8 @@ func (d *w) answers(r *model.Report, plan sizing.Plan) {
 		{d.T("q.reip"), reip},
 		{d.T("q.sim"), opt("sim.", a.SimFrequency)},
 		{d.T("q.tools"), list(tools)},
-		{d.T("q.repo"), opt("repo.", a.Repository)},
-		{d.T("q.repo_free"), num(a.RepoFreeTB, "TB")},
+		{d.T("q.repo"), repoWhere},
+		{d.T("q.repo_free"), repoFree},
 		{d.T("q.notes"), nz(d, a.Notes)},
 	})
 	d.kvmdrLines(d.answerLines(r))

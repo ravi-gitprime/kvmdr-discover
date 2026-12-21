@@ -29,7 +29,7 @@
    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="quiet">{{.T "nav.signout"}}</button></form>
   </div>
   {{else}}
-  <div class="tools langs" aria-label="{{.T "nav.language"}}">{{range .Langs}}<a href="/login?lang={{.Code}}"{{if .On}} class="on" aria-current="true"{{end}}>{{.Name}}</a>{{end}}</div>
+  <div class="tools langs" aria-label="{{.T "nav.language"}}">{{range .Langs}}<a href="{{if $.Path}}{{$.Path}}{{else}}/login{{end}}?lang={{.Code}}"{{if .On}} class="on" aria-current="true"{{end}}>{{.Name}}</a>{{end}}</div>
   {{end}}
  </div>
 </header>
@@ -38,6 +38,6 @@
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 {{template "content" .}}
 </main>
-<footer class="wrap foot">KVMDR Discover {{.Version}} · {{.T "app.tagline"}}</footer>
+<footer class="wrap foot">KVMDR Discover {{.Version}} · {{.T "app.tagline"}} · <a href="/terms?lang={{.Lang}}">{{.T "terms.title"}}</a></footer>
 </body>
 </html>

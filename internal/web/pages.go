@@ -141,8 +141,17 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request, cs ctxSession) 
 	if r.URL.Query().Get("role") == model.RoleDR {
 		role = model.RoleDR
 	}
-	p.D = addForm{Role: role, TokenID: "root@pam!discover"}
+	p.D = addForm{Role: role, TokenID: defaultTokenID(role)}
 	s.render(w, "add", p)
+}
+
+// defaultTokenID is the token the Add page's steps create for a cluster of that role.
+// Each role has its own name, so the commands for one site never touch the other's.
+func defaultTokenID(role string) string {
+	if role == model.RoleDR {
+		return "root@pam!discoverdr"
+	}
+	return "root@pam!discoverprod"
 }
 
 var labelOK = regexp.MustCompile(`^[^\x00-\x1f<>]{1,60}$`)
@@ -691,10 +700,37 @@ type questionsData struct {
 	Tools      []string
 	OtherRules string
 	AllRules   bool // every listed rule is ticked
+	// RepoState is the repository choice to show: exists, planned or none yet.
+	RepoState   string
+	RepoChoices []repoOpt
 }
 
-func newQuestionsData(a model.Answers) questionsData {
-	d := questionsData{A: a, Compliance: complianceOpts, Tools: toolOpts, OtherRules: otherRules(a.Compliance), AllRules: true}
+// repoOpt is a storage the repository can live on, as the questions page lists it.
+type repoOpt struct {
+	Key, Text string
+	On        bool
+}
+
+// repoOpts lists the storages Discover found that can hold the repository.
+func repoOpts(p page, rep *model.Report, chosen string) []repoOpt {
+	var out []repoOpt
+	for _, c := range sizing.RepoChoices(rep) {
+		typ := p.T("rtype." + c.Type)
+		text := p.F("repo.choice_nofree", c.ClusterLabel, c.Storage, typ)
+		if c.Free >= 0 {
+			text = p.F("repo.choice", c.ClusterLabel, c.Storage, typ, fmtBytesWeb(c.Free))
+		}
+		out = append(out, repoOpt{Key: c.Key, Text: text, On: c.Key == chosen})
+	}
+	return out
+}
+
+func newQuestionsData(a model.Answers, choices []repoOpt) questionsData {
+	d := questionsData{A: a, Compliance: complianceOpts, Tools: toolOpts, OtherRules: otherRules(a.Compliance), AllRules: true,
+		RepoState: a.RepoState, RepoChoices: choices}
+	if d.RepoState == "" && (a.Repository != "" || a.RepoFreeTB > 0) {
+		d.RepoState = sizing.RepoPlanned
+	}
 	for _, c := range complianceOpts {
 		found := false
 		for _, x := range a.Compliance {
@@ -709,8 +745,9 @@ func (s *Server) questionsPage(w http.ResponseWriter, r *http.Request, cs ctxSes
 	p := s.authPage(r, cs, "questions", "q.title")
 	s.st.mu.Lock()
 	a := s.st.answers
+	rep := s.st.snapshot()
 	s.st.mu.Unlock()
-	p.D = newQuestionsData(a)
+	p.D = newQuestionsData(a, repoOpts(p, rep, a.RepoStorage))
 	s.render(w, "questions", p)
 }
 
@@ -797,7 +834,27 @@ func (s *Server) questionsPost(w http.ResponseWriter, r *http.Request, cs ctxSes
 	}
 	a.LinkMbps = num("link", "q.link", 1e6)
 	a.DistanceKm = num("distance", "q.distance", 40000)
-	a.RepoFreeTB = num("repo_free", "q.repo_free", 1e6)
+	s.st.mu.Lock()
+	rep := s.st.snapshot()
+	s.st.mu.Unlock()
+	choices := repoOpts(p, rep, f.Get("repo_storage"))
+	var repoErr bool
+	a.RepoState = oneOf(f.Get("repo_state"), sizing.RepoExists, sizing.RepoPlanned)
+	if a.RepoState == sizing.RepoExists {
+		// The storage it lives on is read, not typed: keep only a storage Discover found.
+		a.Repository = ""
+		for _, c := range choices {
+			if c.Key == f.Get("repo_storage") {
+				a.RepoStorage = c.Key
+			}
+		}
+		repoErr = a.RepoStorage == ""
+	} else {
+		a.RepoFreeTB = num("repo_free", "q.repo_free", 1e6)
+		if a.RepoState == "" && (a.Repository != "" || a.RepoFreeTB > 0) {
+			a.RepoState = sizing.RepoPlanned
+		}
+	}
 	a.ArchiveMonthly = int(num("monthly", "q.monthly", sizing.MaxMonthly))
 	a.ArchiveYearly = int(num("yearly", "q.yearly", sizing.MaxYearly))
 	var errs []string
@@ -809,12 +866,15 @@ func (s *Server) questionsPost(w http.ResponseWriter, r *http.Request, cs ctxSes
 	if len(bad) > 0 {
 		errs = append(errs, p.F("q.err_number", strings.Join(bad, ", ")))
 	}
+	if repoErr {
+		errs = append(errs, p.T("e.repo_storage"))
+	}
 	s.st.mu.Lock()
 	s.st.answers = a
 	s.st.mu.Unlock()
 	if len(errs) > 0 {
 		p.Error = strings.Join(errs, " ")
-		p.D = newQuestionsData(a)
+		p.D = newQuestionsData(a, repoOpts(p, rep, a.RepoStorage))
 		w.WriteHeader(http.StatusBadRequest)
 		s.render(w, "questions", p)
 		return
@@ -824,6 +884,18 @@ func (s *Server) questionsPost(w http.ResponseWriter, r *http.Request, cs ctxSes
 }
 
 // ---------- report ----------
+
+// repoSub is the line under the repository tile: the storage it lives on when it
+// exists now, the planned kind, or the kinds it can be.
+func repoSub(info sizing.RepoInfo, T func(string) string) string {
+	switch {
+	case info.Found != nil:
+		return info.Found.Storage + " · " + T("rtype."+info.Found.Type)
+	case info.Kind != "" && info.Kind != "unsure":
+		return T("repo." + info.Kind)
+	}
+	return "NFS · iSCSI · FC"
+}
 
 type tile struct {
 	Label, Value, Sub, Class string
@@ -887,7 +959,7 @@ func (s *Server) reportData(lang string) reportData {
 		{T("tile.avg"), fmtMbpsWeb(plan.AvgMbps), avgSub, ""},
 		{T("tile.peak"), fmtMbpsWeb(plan.PeakMbps), T("p.peak"), ""},
 		{T("tile.dr"), fmtBytesWeb(st.Target), T("p.storage_types"), ""},
-		{T("tile.repo"), fmtBytesWeb(st.Share), "NFS · iSCSI · FC", ""},
+		{T("tile.repo"), fmtBytesWeb(st.Share), repoSub(sizing.Repo(rep), T), ""},
 		{T("tile.total"), fmtBytesWeb(st.Total), i18n.F(lang, "p.ratio_total", st.Ratio), ""},
 		{T("tile.site"), siteText, drLabels(rep), "fit-" + status},
 	}

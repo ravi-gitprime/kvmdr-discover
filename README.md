@@ -1,5 +1,8 @@
 # KVMDR Discover
 
+**KVMDR Discover is read only. It gathers information for DR sizing and planning, and
+changes nothing in your clusters.**
+
 KVMDR Discover is a small container for Proxmox VE. It reads your clusters through
 read only API tokens, asks a few questions and makes a PDF report that KVMDR uses
 to size disaster recovery for you. Nothing is installed on your Proxmox hosts and
@@ -47,17 +50,30 @@ instead of a login prompt.
 
 ## Make a read only token
 
-On any node of each cluster:
+Each site gets its own token name: `discoverprod` for production and `discoverdr`
+for the DR site. The first command removes a token left from an earlier run, if
+there is one, so the token and its secret are always new.
+
+On any node of the production cluster:
 
 ```sh
-pveum user token add root@pam discover --privsep 1
-pveum acl modify / --tokens 'root@pam!discover' --roles PVEAuditor
+pveum user token remove root@pam discoverprod 2>/dev/null
+pveum user token add root@pam discoverprod --privsep 1
+pveum acl modify / --tokens 'root@pam!discoverprod' --roles PVEAuditor
+```
+
+On any node of the DR site:
+
+```sh
+pveum user token remove root@pam discoverdr 2>/dev/null
+pveum user token add root@pam discoverdr --privsep 1
+pveum acl modify / --tokens 'root@pam!discoverdr' --roles PVEAuditor
 ```
 
 Copy the token secret Proxmox prints; it is shown once. In Discover, add the cluster
-with any node's address, the token ID `root@pam!discover` and the secret, then
-compare the certificate fingerprint with **System, Certificates** on that node (or
-`pvenode cert info`). Before reading, Discover checks that the token has the
+with any node's address, the token ID (`root@pam!discoverprod` or
+`root@pam!discoverdr`) and the secret, then compare the certificate fingerprint with
+**System, Certificates** on that node (or `pvenode cert info`). Before reading, Discover checks that the token has the
 PVEAuditor rights on `/` and says which ones are missing if not. It warns you if the
 token has more rights than reading needs.
 
@@ -70,8 +86,37 @@ Add your DR site too, as a DR site, so the report can check that it can run the
 protected guests. Discover finds its own container among the guests and leaves it
 unticked.
 
+For the KVMDR repository, choose **Exists now** to pick the storage it lives on from
+those Discover found (NFS, iSCSI, ZFS over iSCSI, shared LVM or a shared directory);
+the report then uses that storage's real type and free space. Choose **Planned, or
+not attached to Proxmox** to type them in.
+
 When you are done, use **Wipe** in Discover, delete the container, and remove the
-token with `pveum user token remove root@pam discover`.
+tokens: `pveum user token remove root@pam discoverprod` on production and
+`pveum user token remove root@pam discoverdr` at the DR site.
+
+## Terms of use
+
+To sign in you agree to these terms. Discover also shows them at `/terms`, in
+English, Japanese and Korean.
+
+1. **Read only.** Discover gathers information from your Proxmox VE clusters for DR
+   sizing and planning. It changes nothing in them.
+2. **Your tokens.** You choose what it reads and create its read only tokens. Remove
+   them when you finish.
+3. **Your data.** What Discover reads stays in this container's memory until you
+   wipe it or stop the container. It leaves only in the report you download. It
+   reaches KVMDR or a partner only if you send it. KVMDR handles it under its
+   privacy notice at kvmdr.ai.
+4. **Estimates.** The report is an estimate, based on what Proxmox reports and your
+   answers. It does not guarantee sizing, performance or recovery times.
+5. **As is.** Discover is provided as is, without warranty, under the Apache License
+   2.0. These terms take away none of the rights that licence gives you.
+6. **Liability.** As far as the law allows, KVMDR AI Limited is not liable for loss
+   arising from using Discover or the report.
+7. **Law.** The laws of England and Wales apply.
+
+KVMDR AI Limited, company 17289429. Version 1, December 2026.
 
 ## Security
 
