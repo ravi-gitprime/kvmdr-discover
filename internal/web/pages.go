@@ -133,6 +133,15 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request, cs ctxSession)
 type addForm struct {
 	Label, Role, Address, TokenID string
 	Again                         *clusterRow
+	Port                          int // Discover's HTTPS port, for the firewall rules
+}
+
+// port is the HTTPS port the pages are served on.
+func (s *Server) port() int {
+	if s.cfg.Port > 0 {
+		return s.cfg.Port
+	}
+	return DefaultPort
 }
 
 func (s *Server) addPage(w http.ResponseWriter, r *http.Request, cs ctxSession) {
@@ -141,7 +150,7 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request, cs ctxSession) 
 	if r.URL.Query().Get("role") == model.RoleDR {
 		role = model.RoleDR
 	}
-	p.D = addForm{Role: role, TokenID: defaultTokenID(role)}
+	p.D = addForm{Role: role, TokenID: defaultTokenID(role), Port: s.port()}
 	s.render(w, "add", p)
 }
 
@@ -163,6 +172,7 @@ func (s *Server) addPost(w http.ResponseWriter, r *http.Request, cs ctxSession) 
 		Role:    r.PostForm.Get("role"),
 		Address: strings.TrimSpace(r.PostForm.Get("address")),
 		TokenID: strings.TrimSpace(r.PostForm.Get("token_id")),
+		Port:    s.port(),
 	}
 	secret := strings.TrimSpace(r.PostForm.Get("secret"))
 	if f.Role != model.RoleDR {
@@ -292,7 +302,7 @@ func (s *Server) trustPost(w http.ResponseWriter, r *http.Request, cs ctxSession
 	pd.secret = ""
 	if errMsg != "" {
 		p.Error = errMsg
-		p.D = addForm{Label: pd.Label, Role: pd.Role, Address: pd.Endpoint, TokenID: pd.TokenID}
+		p.D = addForm{Label: pd.Label, Role: pd.Role, Address: pd.Endpoint, TokenID: pd.TokenID, Port: s.port()}
 		w.WriteHeader(http.StatusBadRequest)
 		s.render(w, "add", p)
 		return

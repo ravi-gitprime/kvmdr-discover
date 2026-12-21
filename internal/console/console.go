@@ -125,6 +125,11 @@ func Banner(inf Info, ips []net.IP) string {
 	for _, ip := range ips {
 		fmt.Fprintf(&b, "    %s\n", urlFor(ip, inf.Port))
 	}
+	port := inf.Port
+	if port == 0 {
+		port = 443
+	}
+	fmt.Fprintf(&b, "\n  %s\n    %s\n    %s\n", t("console.fw"), i18n.F("en", "console.fw_in", port), t("console.fw_out"))
 	fmt.Fprintf(&b, "\n  %s  %s\n\n", t("console.code"), inf.Code)
 	fp := inf.Fingerprint
 	fmt.Fprintf(&b, "  %s\n", t("console.fp"))

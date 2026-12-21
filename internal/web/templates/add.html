@@ -18,6 +18,8 @@
  <aside class="card help">
   <h2>{{.T "add.howto"}}</h2>
   <ol><li>{{.T "add.howto1"}}</li><li>{{.T "add.howto2"}}</li><li>{{.T "add.howto3"}}</li><li>{{.T "add.howto4"}}</li></ol>
+  <h3>{{.T "add.fw_title"}}</h3>
+  <ul class="fw"><li>{{.F "add.fw_in" $.D.Port}}</li><li>{{.T "add.fw_out"}}</li></ul>
   <p>{{.T "add.howto_cli"}}</p>
   <div class="cmd" data-role="production"{{if eq .D.Role "dr"}} hidden{{end}}>
    <p class="hint">{{.T "role.production"}}</p>

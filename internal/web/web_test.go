@@ -161,6 +161,9 @@ func TestAddPageTokens(t *testing.T) {
 			t.Fatalf("Add page lacks %s", want)
 		}
 	}
+	if !strings.Contains(page, "Your browser to Discover: TCP 8442") || !strings.Contains(page, "Discover to each Proxmox node: TCP 8006") {
+		t.Fatal("Add page lacks the firewall rules")
+	}
 	if !strings.Contains(page, `<div class="cmd" data-role="dr" hidden>`) || strings.Contains(page, `data-role="production" hidden`) {
 		t.Fatal("production commands should show, DR site commands hide")
 	}

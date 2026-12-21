@@ -28,7 +28,12 @@ type Config struct {
 	Version    string
 	AccessCode string   // as shown on the console, any grouping
 	OwnMACs    []string // this container's MAC addresses, to leave its own guest unticked
+	Port       int      // the HTTPS port the pages are served on, for the firewall rules
 }
+
+// DefaultPort is Discover's one port: HTTPS for the web pages. It is not 443 or 8443,
+// so a firewall rule opened for Discover is never mistaken for another service's.
+const DefaultPort = 8442
 
 // Server is the Discover web app.
 type Server struct {

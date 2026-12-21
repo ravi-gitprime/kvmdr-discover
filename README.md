@@ -30,8 +30,9 @@ directions. The raw data is attached inside the PDF as `discover-data.json` and
 2. Create a container from it: unprivileged, 1 core, 512 MiB memory, 1 GiB disk, one
    network interface on a bridge that can reach your Proxmox nodes. A static IP
    address is the easiest; DHCP works too.
-3. Start it and open its **Console**. It shows the address to open, the access code
-   and the certificate fingerprint. Press Enter to show them again.
+3. Start it and open its **Console**. It shows the address to open, the firewall
+   rules, the access code and the certificate fingerprint. Press Enter to show them
+   again.
 
 This image has no operating system files: no shell, no package manager, no login.
 Proxmox sets up its network from the host. It does not get DNS settings, so enter
@@ -47,6 +48,17 @@ node IP addresses in Discover, not names.
 This template is built from a few Alpine Linux packages (musl, BusyBox for init,
 ifupdown-ng for the network) plus Discover. The console shows the Discover banner
 instead of a login prompt.
+
+## Firewall
+
+Discover opens one port, for its web pages over HTTPS. Ask your security team for:
+
+* your browser to the Discover container: TCP 8442
+* the Discover container to each Proxmox node: TCP 8006, or the port you set for
+  Proxmox
+
+The address to open is `https://` followed by the container's address and `:8442`,
+as the console shows it.
 
 ## Make a read only token
 

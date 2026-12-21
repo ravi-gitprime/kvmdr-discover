@@ -23,9 +23,9 @@ makes a report about your platform. This is how it protects all three.
 
 ## The web pages
 
-* HTTPS only, TLS 1.2 or later, with a new certificate made in memory at every start.
-  Its fingerprint is on the console so you can check the browser warning. Port 80
-  only redirects to HTTPS.
+* HTTPS only, on one port, TCP 8442, with TLS 1.2 or later and a new certificate made
+  in memory at every start. Its fingerprint is on the console so you can check the
+  browser warning. No other port is open.
 * Sign in with the 12 character access code shown on the console (about 59 bits).
   Five wrong codes a minute from one address, or twenty in total, are refused.
 * Session cookies are `HttpOnly`, `Secure` and `SameSite=Strict`, end after 8 idle

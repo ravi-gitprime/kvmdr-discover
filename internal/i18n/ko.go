@@ -507,4 +507,7 @@ var ko = map[string]string{
 	"rtype.dir":          "공유 디렉터리",
 	"dia.repo_found":     "%s · %s",
 	"dia.running":        "실행 중 %d대",
+	"add.fw_title":       "방화벽",
+	"add.fw_in":          "브라우저에서 Discover로: TCP %d",
+	"add.fw_out":         "Discover에서 각 Proxmox 노드로: TCP 8006 (Proxmox 포트를 바꿨다면 그 포트)",
 }

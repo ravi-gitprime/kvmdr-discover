@@ -255,7 +255,7 @@ def oci(binary, version, out):
     config = json.dumps({
         "architecture": "amd64", "os": "linux", "created": created,
         "config": {"Entrypoint": ["/usr/bin/kvmdr-discover"], "Cmd": ["serve"], "Env": ["PATH=/usr/bin"],
-                   "StopSignal": "SIGTERM", "ExposedPorts": {"443/tcp": {}, "80/tcp": {}}, "Labels": labels},
+                   "StopSignal": "SIGTERM", "ExposedPorts": {"8442/tcp": {}}, "Labels": labels},
         "rootfs": {"type": "layers", "diff_ids": [sha(layer)]},
         "history": [{"created": created, "created_by": "build/build.py"}],
     }, sort_keys=True, separators=(",", ":")).encode()

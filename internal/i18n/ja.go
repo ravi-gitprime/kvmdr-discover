@@ -507,4 +507,7 @@ var ja = map[string]string{
 	"rtype.dir":          "共有ディレクトリ",
 	"dia.repo_found":     "%s · %s",
 	"dia.running":        "稼働中 %d台",
+	"add.fw_title":       "ファイアウォール",
+	"add.fw_in":          "ブラウザからDiscoverへ：TCP %d",
+	"add.fw_out":         "Discoverから各Proxmoxノードへ：TCP 8006（Proxmoxのポートを変えている場合はそのポート）",
 }

@@ -2,7 +2,7 @@
 // reads Proxmox VE clusters through read only API tokens and makes a PDF report.
 //
 //	kvmdr-discover            serve (the default)
-//	kvmdr-discover serve      serve on :443, redirect :80
+//	kvmdr-discover serve      serve HTTPS on :8442, the only port it opens
 //	getty ...                 when started as getty: show the sign in banner on a tty
 package main
 
@@ -45,8 +45,8 @@ func main() {
 		args = args[1:]
 	}
 	fs := flag.NewFlagSet("kvmdr-discover", flag.ExitOnError)
-	httpsAddr := fs.String("https", ":443", "address for the web pages")
-	httpAddr := fs.String("http", ":80", "address that redirects to https (empty to turn off)")
+	httpsAddr := fs.String("https", fmt.Sprintf(":%d", web.DefaultPort), "address for the web pages")
+	httpAddr := fs.String("http", "", "address that redirects to https (off by default, so only one port is open)")
 	uid := fs.Int("uid", 65534, "user to run as after opening the ports, when started as root")
 	gid := fs.Int("gid", 65534, "group to run as after opening the ports, when started as root")
 	consoleFile := fs.String("console-file", "", "where to leave the access code for the getty banner (classic template only)")
@@ -96,7 +96,7 @@ func serve(httpsAddr, httpAddr, consoleFile string, uid, gid int) error {
 		}
 	}
 
-	app := web.New(web.Config{Version: version, AccessCode: code, OwnMACs: ownMACs()})
+	app := web.New(web.Config{Version: version, AccessCode: code, OwnMACs: ownMACs(), Port: port})
 	srv := &http.Server{
 		Handler:           app.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
