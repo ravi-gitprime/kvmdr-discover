@@ -141,11 +141,20 @@ def fetch(branch, name, version, want, cache):
 SKIP = ("etc/securetty", "etc/logrotate.d", "etc/busybox-paths.d")
 
 
+def member(name):
+    """A package member's path without a leading ./ or /. The package's own
+    control files (.PKGINFO, .SIGN.*, .post-install and so on) keep their dot."""
+    if name.startswith("./"):
+        name = name[2:]
+    return name.lstrip("/")
+
+
 def add_apk(tree, data):
-    """Adds the files of one .apk (three gzip members of tar) to the tree."""
+    """Adds the files of one .apk (three gzip members of tar) to the tree,
+    leaving out the package's control files."""
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz", ignore_zeros=True) as t:
         for m in t:
-            name = m.name.lstrip("./")
+            name = member(m.name)
             if not name or name.startswith(".") or name.startswith(SKIP):
                 continue
             if m.isdir():
@@ -162,7 +171,7 @@ def applets(data):
     """Lists busybox applet paths from the busybox package."""
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz", ignore_zeros=True) as t:
         for m in t:
-            if m.name.lstrip("./") == "etc/busybox-paths.d/busybox":
+            if member(m.name) == "etc/busybox-paths.d/busybox":
                 return [l.strip() for l in t.extractfile(m).read().decode().splitlines() if l.strip()]
     raise SystemExit("busybox applet list not found")
 
