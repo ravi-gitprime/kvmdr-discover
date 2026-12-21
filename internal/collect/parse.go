@@ -62,11 +62,19 @@ func splitOpts(v string) (string, map[string]string) {
 
 // guestConfig is the subset of a VM or container config Discover needs.
 type guestConfig struct {
-	Volumes     []model.Volume
-	Networks    []string
-	Passthrough bool
-	OSType      string
+	Volumes      []model.Volume
+	Networks     []string
+	NICs         []model.NIC
+	Passthrough  bool
+	OSType       string
+	Created      int64
+	AgentEnabled bool
+	BootBus      string
 }
+
+// nicModels are the network card models a VM config can name first, as model=MAC.
+var nicModels = map[string]bool{"virtio": true, "e1000": true, "e1000e": true, "rtl8139": true, "vmxnet3": true,
+	"i82551": true, "i82557b": true, "i82559er": true, "ne2k_isa": true, "ne2k_pci": true, "pcnet": true}
 
 // parseConfig reads a guest config map from /nodes/{node}/{type}/{vmid}/config.
 func parseConfig(kind string, cfg map[string]any, storageType func(string) string) guestConfig {
@@ -76,6 +84,9 @@ func parseConfig(kind string, cfg map[string]any, storageType func(string) strin
 		keys = append(keys, k)
 	}
 	sort.Strings(keys) // same order every time: net0 before net1, mp0 before rootfs
+	if f, ok := cfg["agent"].(float64); ok {
+		gc.AgentEnabled = f != 0
+	}
 	for _, k := range keys {
 		v, ok := cfg[k].(string)
 		if !ok {
@@ -84,6 +95,14 @@ func parseConfig(kind string, cfg map[string]any, storageType func(string) strin
 		switch {
 		case k == "ostype":
 			gc.OSType = v
+		case k == "meta":
+			_, opts := splitOpts(v)
+			if t, err := strconv.ParseInt(opts["ctime"], 10, 64); err == nil && t > 0 {
+				gc.Created = t
+			}
+		case k == "agent" && kind == "qemu":
+			first, opts := splitOpts(v)
+			gc.AgentEnabled = first == "1" || opts["enabled"] == "1"
 		case kind == "qemu" && vmDiskKey.MatchString(k):
 			vol, opts := splitOpts(v)
 			if opts["media"] == "cdrom" || vol == "none" || vol == "" {
@@ -113,11 +132,25 @@ func parseConfig(kind string, cfg map[string]any, storageType func(string) strin
 			gc.Volumes = append(gc.Volumes, mv)
 		case netKey.MatchString(k):
 			_, opts := splitOpts(v)
+			nic := model.NIC{Key: k, Bridge: opts["bridge"], VLAN: opts["tag"]}
+			if kind == "lxc" {
+				nic.Model, nic.MAC = "veth", opts["hwaddr"]
+			} else if m := opts["model"]; m != "" {
+				nic.Model, nic.MAC = m, opts["macaddr"]
+			} else {
+				// a VM names its card first, as virtio=BC:24:11:..
+				first := strings.SplitN(v, ",", 2)[0]
+				if m, mac, ok := strings.Cut(first, "="); ok && nicModels[m] {
+					nic.Model, nic.MAC = m, mac
+				}
+			}
+			nic.MAC = strings.ToLower(strings.TrimSpace(nic.MAC))
+			gc.NICs = append(gc.NICs, nic)
 			// containers put name= first, so read bridge and tag from the options
 			if br := opts["bridge"]; br != "" {
 				n := br
-				if tag := opts["tag"]; tag != "" {
-					n += "." + tag
+				if nic.VLAN != "" {
+					n += "." + nic.VLAN
 				}
 				gc.Networks = append(gc.Networks, n)
 			}
@@ -128,7 +161,70 @@ func parseConfig(kind string, cfg map[string]any, storageType func(string) strin
 			gc.Passthrough = true
 		}
 	}
+	if kind == "qemu" {
+		gc.BootBus = bootBus(cfg, gc.Volumes)
+	}
 	return gc
+}
+
+// bootBus works out how the VM's boot disk is attached: virtio (VirtIO block),
+// vscsi (SCSI on a VirtIO SCSI controller), scsi (any other SCSI controller), sata or ide.
+func bootBus(cfg map[string]any, vols []model.Volume) string {
+	disks := map[string]bool{}
+	for _, v := range vols {
+		if v.Key != "efidisk0" && v.Key != "tpmstate0" {
+			disks[v.Key] = true
+		}
+	}
+	var order []string
+	if b, _ := cfg["boot"].(string); b != "" {
+		_, opts := splitOpts(b)
+		if o := opts["order"]; o != "" {
+			order = strings.Split(o, ";")
+		}
+	}
+	if bd, _ := cfg["bootdisk"].(string); bd != "" {
+		order = append(order, bd)
+	}
+	key := ""
+	for _, k := range order {
+		if disks[strings.TrimSpace(k)] {
+			key = strings.TrimSpace(k)
+			break
+		}
+	}
+	if key == "" {
+		for _, prefix := range []string{"virtio", "scsi", "sata", "ide"} {
+			for _, v := range vols {
+				if disks[v.Key] && strings.HasPrefix(v.Key, prefix) && (key == "" || v.Key < key) {
+					key = v.Key
+				}
+			}
+			if key != "" {
+				break
+			}
+		}
+	}
+	switch {
+	case key == "":
+		return ""
+	case strings.HasPrefix(key, "virtio"):
+		return "virtio"
+	case strings.HasPrefix(key, "scsi"):
+		hw, _ := cfg["scsihw"].(string)
+		if strings.HasPrefix(hw, "virtio-scsi") {
+			return "vscsi"
+		}
+		return "scsi" // Proxmox defaults to an emulated LSI controller
+	case strings.HasPrefix(key, "sata"):
+		return "sata"
+	}
+	return "ide"
+}
+
+// isWindows reads the guest OS type Proxmox was told: wxp, w2k, w2k3, w2k8, wvista, win7 and later.
+func isWindows(ostype string) bool {
+	return strings.HasPrefix(ostype, "w")
 }
 
 // Storage types KVMDR does not cover yet, by guest kind.
@@ -140,16 +236,19 @@ var (
 	DRTargetTypes = map[string]bool{"lvm": true, "lvmthin": true, "zfspool": true}
 )
 
+// addFlag adds f to the guest once.
+func addFlag(g *model.Guest, f string) {
+	for _, x := range g.Flags {
+		if x == f {
+			return
+		}
+	}
+	g.Flags = append(g.Flags, f)
+}
+
 // flagsFor works out the report flags for one guest.
 func flagsFor(g *model.Guest, passthrough bool) {
-	add := func(f string) {
-		for _, x := range g.Flags {
-			if x == f {
-				return
-			}
-		}
-		g.Flags = append(g.Flags, f)
-	}
+	add := func(f string) { addFlag(g, f) }
 	if g.Template {
 		add("template")
 	}
@@ -168,7 +267,33 @@ func flagsFor(g *model.Guest, passthrough bool) {
 			add("ct_storage")
 		}
 	}
-	if g.HistoryDays < 1 {
+	switch {
+	case g.HistoryDays <= 0:
 		add("no_history")
+	case g.HistoryDays < 1:
+		add("short_history")
 	}
+	if g.VirtIO == "missing" {
+		add("virtio_missing")
+	}
+}
+
+// virtioVerdict judges from the config whether a Windows VM has the VirtIO drivers:
+// it boots from a VirtIO disk and every network card is VirtIO, or it does not.
+func virtioVerdict(g *model.Guest) string {
+	if !g.Windows || g.Type != "qemu" {
+		return ""
+	}
+	for _, n := range g.NICs {
+		if n.Model != "" && n.Model != "virtio" {
+			return "missing"
+		}
+	}
+	switch g.BootBus {
+	case "virtio", "vscsi":
+		return "yes"
+	case "scsi", "sata", "ide":
+		return "missing"
+	}
+	return "unknown"
 }

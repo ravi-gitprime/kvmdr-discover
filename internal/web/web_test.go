@@ -25,7 +25,7 @@ type tc struct {
 }
 
 func newTC(t *testing.T) *tc {
-	app := New(Config{Version: "test", AccessCode: code})
+	app := New(Config{Version: "test", AccessCode: code, OwnMACs: []string{strings.ToLower(mockpve.DiscoverMAC)}})
 	srv := httptest.NewTLSServer(app.Handler())
 	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
@@ -215,7 +215,15 @@ func TestFullFlow(t *testing.T) {
 		return ""
 	}
 	add("Head office", "production", prod)
-	add("Osaka DR", "dr", dr)
+	drPage := add("Osaka DR", "dr", dr)
+
+	// a DR site's page shows what was found and leads to the report
+	_, page := x.get(drPage)
+	for _, want := range []string{"What Discover found", "dr1", "dr2", "dr-thin", "dr-files", "vmbr1", `href="/report">Report</a>`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("DR site page lacks %q", want)
+		}
+	}
 
 	// the same cluster again is refused
 	r, _ := x.post("/clusters/new", url.Values{"csrf": {tok}, "label": {"Again"}, "role": {"production"}, "address": {prod.Endpoint()},
@@ -229,17 +237,47 @@ func TestFullFlow(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	_, page := x.get(dup)
+	_, page = x.get(dup)
 	if !strings.Contains(page, "already added as Head office") {
 		t.Fatalf("duplicate not caught")
 	}
 	x.post(dup+"/remove", url.Values{"csrf": {tok}})
 
-	// untick one guest, set a tier and a group
+	// both sites are listed; DR site guests and Discover itself start unticked
 	_, gp := x.get("/guests")
+	for _, want := range []string{"Head office · Production", "Osaka DR · DR site", "This is KVMDR Discover"} {
+		if !strings.Contains(gp, want) {
+			t.Fatalf("guests page lacks %q", want)
+		}
+	}
+	rowOf := func(name string) string {
+		for _, row := range strings.Split(gp, `<tr class="guest"`) {
+			if end := strings.Index(row, "</tr>"); end > 0 && strings.Contains(row[:end], "<td>"+name+"</td>") {
+				return row[:end]
+			}
+		}
+		return ""
+	}
+	for _, name := range []string{"kvmdr-discover", "dr-dc", "dr-files"} {
+		if row := rowOf(name); row == "" || strings.Contains(row, "checked") {
+			t.Fatalf("%s should be listed unticked: %q", name, row)
+		}
+	}
+	if row := rowOf("web01"); !strings.Contains(row, "checked") {
+		t.Fatal("production guests should start ticked")
+	}
 	keys := regexp.MustCompile(`name="g" value="([^"]+)"`).FindAllStringSubmatch(gp, -1)
 	if len(keys) < 60 {
 		t.Fatalf("guests listed: %d", len(keys))
+	}
+	// a group name that cannot be used keeps the page and names the guest
+	bad := url.Values{"csrf": {tok}, "g": {keys[1][1]}, "p_" + keys[1][1]: {"1"}, "grp_" + keys[1][1]: {"<b>x"}}
+	r, _ = x.post("/guests", bad)
+	if r.Header.Get("Location") != "/guests" {
+		t.Fatalf("bad group: went to %q", r.Header.Get("Location"))
+	}
+	if _, gp = x.get("/guests"); !strings.Contains(gp, "Group names cannot contain") {
+		t.Fatal("bad group not reported")
 	}
 	form := url.Values{"csrf": {tok}}
 	for i, k := range keys {
@@ -250,7 +288,14 @@ func TestFullFlow(t *testing.T) {
 		form.Set("t_"+k[1], "1")
 		form.Set("grp_"+k[1], "core")
 	}
-	x.post("/guests", form)
+	r, _ = x.post("/guests", form)
+	if r.Header.Get("Location") != "/questions" {
+		t.Fatalf("save on Guests should open Questions, went to %q", r.Header.Get("Location"))
+	}
+	_, qp := x.get("/questions")
+	if !strings.Contains(qp, "Saved. "+fmt64(len(keys)-1)+" of "+fmt64(len(keys))+" guests chosen.") {
+		t.Fatal("save on Guests not confirmed on Questions")
+	}
 	_, gp = x.get("/guests")
 	if !strings.Contains(gp, fmt64(len(keys)-1)+" of "+fmt64(len(keys))+" guests chosen") {
 		t.Fatal("guest choices not saved")
@@ -260,7 +305,16 @@ func TestFullFlow(t *testing.T) {
 	if !strings.Contains(rp, "Fill in the company") || !strings.Contains(rp, "disabled") {
 		t.Fatal("report page should ask for the company first")
 	}
-	x.post("/questions", url.Values{"csrf": {tok}, "company": {"Contoso"}, "email": {"it@contoso.example"}, "monthly": {"6"}, "link": {"1000"}})
+	r, _ = x.post("/questions", url.Values{"csrf": {tok}, "company": {"Contoso"}, "email": {"it@contoso.example"}, "monthly": {"6"}, "link": {"1000"}, "compliance_all": {"1"}})
+	if r.Header.Get("Location") != "/report" {
+		t.Fatalf("save on Questions should open Report, went to %q", r.Header.Get("Location"))
+	}
+	if _, rp = x.get("/report"); !strings.Contains(rp, "Answers saved.") {
+		t.Fatal("save on Questions not confirmed on Report")
+	}
+	if _, qp = x.get("/questions"); strings.Count(qp, `name="compliance" value=`) != 9 || strings.Count(qp, "checked") < 10 {
+		t.Fatal("Select all did not tick every rule")
+	}
 	r, pdf := x.post("/report", url.Values{"csrf": {tok}, "action": {"pdf"}, "mode": {"cluster"}, "basis": {"used"}, "rep_lang": {"ko"}})
 	if r.StatusCode != 200 || r.Header.Get("Content-Type") != "application/pdf" || !bytes.HasPrefix(pdf, []byte("%PDF")) {
 		t.Fatalf("pdf: %d %s", r.StatusCode, r.Header.Get("Content-Type"))
@@ -282,6 +336,39 @@ func TestFullFlow(t *testing.T) {
 	_, body := x.get("/")
 	if strings.Contains(body, "Head office") {
 		t.Fatal("wipe kept a cluster")
+	}
+}
+
+// A token that signs in without rights is stopped at Trust and read, with the
+// rights it lacks; a wrong secret is told apart from missing rights.
+func TestTokenProblems(t *testing.T) {
+	env := mockpve.DRSite()
+	env.NoRights = true
+	s := mockpve.Start(env)
+	defer s.Close()
+	x := newTC(t)
+	x.login()
+	tok := x.csrf()
+	try := func(secret string) string {
+		r, body := x.post("/clusters/new", url.Values{"csrf": {tok}, "label": {"DR"}, "role": {"dr"}, "address": {s.Endpoint()},
+			"token_id": {s.TokenID()}, "secret": {secret}})
+		if r.StatusCode != http.StatusSeeOther {
+			t.Fatalf("add: %d %s", r.StatusCode, body)
+		}
+		r, body = x.post(r.Header.Get("Location"), url.Values{"csrf": {tok}, "match": {"yes"}})
+		if r.StatusCode != http.StatusBadRequest {
+			t.Fatalf("trust should fail: %d", r.StatusCode)
+		}
+		return string(body)
+	}
+	if page := try(s.Secret()); !strings.Contains(page, "cannot read the whole cluster") || !strings.Contains(page, "Sys.Audit") {
+		t.Fatalf("missing rights not named")
+	}
+	if page := try("11111111-2222-3333-4444-555555555555"); !strings.Contains(page, "Proxmox refused the token") {
+		t.Fatalf("wrong secret not told apart")
+	}
+	if _, body := x.get("/"); strings.Contains(body, ">DR<") {
+		t.Fatal("a refused cluster was added")
 	}
 }
 

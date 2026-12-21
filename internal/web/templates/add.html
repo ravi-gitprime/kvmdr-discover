@@ -18,8 +18,8 @@
   <h2>{{.T "add.howto"}}</h2>
   <ol><li>{{.T "add.howto1"}}</li><li>{{.T "add.howto2"}}</li><li>{{.T "add.howto3"}}</li><li>{{.T "add.howto4"}}</li></ol>
   <p>{{.T "add.howto_cli"}}</p>
-  <pre><code>pveum user token add root@pam kvmdr --privsep 1
-pveum acl modify / --tokens 'root@pam!kvmdr' --roles PVEAuditor</code></pre>
+  <pre><code>pveum user token add root@pam discover --privsep 1
+pveum acl modify / --tokens 'root@pam!discover' --roles PVEAuditor</code></pre>
  </aside>
 </div>
 {{end}}

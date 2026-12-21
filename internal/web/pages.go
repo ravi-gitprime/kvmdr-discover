@@ -59,17 +59,29 @@ func (s *Server) newPage(lang, nav, titleKey string) page {
 
 func (s *Server) authPage(r *http.Request, cs ctxSession, nav, titleKey string) page {
 	s.sess.mu.Lock()
-	lang, flash := cs.se.lang, cs.se.flash
-	cs.se.flash = ""
+	lang, flash, flashErr := cs.se.lang, cs.se.flash, cs.se.flashErr
+	cs.se.flash, cs.se.flashErr = "", ""
 	s.sess.mu.Unlock()
 	p := s.newPage(lang, nav, titleKey)
-	p.Authed, p.CSRF, p.Flash, p.Path = true, cs.se.csrf, flash, r.URL.Path
+	p.Authed, p.CSRF, p.Flash, p.Error, p.Path = true, cs.se.csrf, flash, flashErr, r.URL.Path
 	return p
 }
 
 func (s *Server) flash(cs ctxSession, key string) {
+	s.flashText(cs, i18n.T(cs.se.lang, key))
+}
+
+// flashText shows msg once on the next page.
+func (s *Server) flashText(cs ctxSession, msg string) {
 	s.sess.mu.Lock()
-	cs.se.flash = i18n.T(cs.se.lang, key)
+	cs.se.flash = msg
+	s.sess.mu.Unlock()
+}
+
+// flashError shows msg once on the next page, as an error.
+func (s *Server) flashError(cs ctxSession, msg string) {
+	s.sess.mu.Lock()
+	cs.se.flashErr = msg
 	s.sess.mu.Unlock()
 }
 
@@ -129,7 +141,7 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request, cs ctxSession) 
 	if r.URL.Query().Get("role") == model.RoleDR {
 		role = model.RoleDR
 	}
-	p.D = addForm{Role: role, TokenID: "root@pam!kvmdr"}
+	p.D = addForm{Role: role, TokenID: "root@pam!discover"}
 	s.render(w, "add", p)
 }
 
@@ -194,8 +206,11 @@ func netMessage(lang, ep string, err error) string {
 			return i18n.F(lang, "e."+ne.Kind, ep)
 		}
 	}
-	if pve.IsForbidden(err) {
+	if pve.IsUnauthorized(err) {
 		return i18n.T(lang, "e.auth")
+	}
+	if pve.IsDenied(err) {
+		return i18n.T(lang, "e.denied")
 	}
 	return i18n.F(lang, "e.connect", ep)
 }
@@ -284,10 +299,17 @@ func (s *Server) start(ctx context.Context, lang, againID, label, role, ep, toke
 		return "", i18n.T(lang, "e.secret")
 	}
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	err = client.Get(cctx, "/version", nil, nil)
-	cancel()
+	defer cancel()
+	if err := client.Get(cctx, "/version", nil, nil); err != nil {
+		return "", netMessage(lang, ep, err)
+	}
+	// A token that signs in but cannot read the whole cluster stops here, before reading.
+	_, missing, err := collect.CheckRights(cctx, client)
 	if err != nil {
 		return "", netMessage(lang, ep, err)
+	}
+	if len(missing) > 0 {
+		return "", i18n.F(lang, "e.rights", tokenID, strings.Join(missing, ", "))
 	}
 
 	s.st.mu.Lock()
@@ -311,7 +333,7 @@ func (s *Server) start(ctx context.Context, lang, againID, label, role, ep, toke
 
 	go func() {
 		defer rcancel()
-		err := collect.Collect(rctx, client, data, collect.Options{}, prog)
+		err := collect.Collect(rctx, client, data, collect.Options{OwnMACs: s.cfg.OwnMACs}, prog)
 		client = nil
 		s.st.mu.Lock()
 		defer s.st.mu.Unlock()
@@ -319,7 +341,12 @@ func (s *Server) start(ctx context.Context, lang, againID, label, role, ep, toke
 		if s.st.find(c.ID) == nil {
 			return // removed or wiped while reading
 		}
-		if err != nil {
+		var re *collect.RightsError
+		switch {
+		case errors.As(err, &re):
+			c.Status, c.ErrKey, c.ErrArg = stFailed, "e.rights_read", strings.Join(re.Missing, ", ")
+			return
+		case err != nil:
 			c.Status, c.ErrKey, c.ErrArg = stFailed, "prog.failed", scrubErr(err)
 			return
 		}
@@ -345,11 +372,37 @@ func scrubErr(err error) string {
 
 type clusterData struct {
 	clusterRow
+	RoleKey                string
 	Endpoint, TokenID, Err string
 	Warnings               []string
 	Privs                  []string
 	Storages               int
 	Summary                string
+	NodeList               []nodeView
+	StorageList            []storageView
+	GuestList              []guestView
+	MoreGuests             int
+}
+
+type nodeView struct {
+	Name, CPU, Bridges string
+	Online             bool
+	Threads            int
+	Mem, MemUsed       float64
+}
+
+type storageView struct {
+	Name, Type  string
+	Shared      bool
+	Nodes       int
+	Total, Used float64
+}
+
+type guestView struct {
+	VMID                    int
+	Name, Type, Node, State string
+	VCPUs                   int
+	Mem, Size               float64
 }
 
 func (s *Server) clusterPage(w http.ResponseWriter, r *http.Request, cs ctxSession) {
@@ -361,7 +414,7 @@ func (s *Server) clusterPage(w http.ResponseWriter, r *http.Request, cs ctxSessi
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	d := clusterData{Endpoint: c.Endpoint, TokenID: c.TokenID}
+	d := clusterData{Endpoint: c.Endpoint, TokenID: c.TokenID, RoleKey: c.Role}
 	for _, row := range s.rows(p.Lang) {
 		if row.ID == c.ID {
 			d.clusterRow = row
@@ -379,6 +432,34 @@ func (s *Server) clusterPage(w http.ResponseWriter, r *http.Request, cs ctxSessi
 		}
 		d.Storages = len(names)
 		d.Summary = i18n.F(p.Lang, "prog.summary", len(c.Data.Nodes), len(c.Data.Guests), d.Storages)
+		// What was found, so a DR site's details can be checked before the report.
+		for _, n := range c.Data.Nodes {
+			var br []string
+			for _, b := range n.Bridges {
+				br = append(br, b.Name)
+			}
+			d.NodeList = append(d.NodeList, nodeView{Name: n.Name, CPU: report.CPUName(n.CPUModel), Bridges: strings.Join(br, ", "),
+				Online: n.Online, Threads: n.Threads, Mem: float64(n.MemTotal), MemUsed: float64(n.MemUsed)})
+		}
+		for _, st := range report.MergeStorages(c.Data.Storages) {
+			d.StorageList = append(d.StorageList, storageView{Name: st.Name, Type: st.Type, Shared: st.Shared, Nodes: len(st.Nodes),
+				Total: float64(st.Total), Used: float64(st.Used)})
+		}
+		for _, g := range c.Data.Guests {
+			if len(d.GuestList) == 500 {
+				d.MoreGuests++
+				continue
+			}
+			state := g.Status
+			if state == "running" || state == "stopped" {
+				state = i18n.T(p.Lang, "state."+state)
+			}
+			if g.Template {
+				state = i18n.T(p.Lang, "flag.template")
+			}
+			d.GuestList = append(d.GuestList, guestView{VMID: g.VMID, Name: g.Name, Type: i18n.T(p.Lang, "type."+g.Type), Node: g.Node,
+				State: state, VCPUs: g.VCPUs, Mem: float64(g.MemBytes), Size: float64(g.ProvisionedBytes)})
+		}
 	}
 	s.st.mu.Unlock()
 	p.Title = i18n.F(p.Lang, "prog.title", d.Label)
@@ -475,30 +556,54 @@ func (s *Server) removePost(w http.ResponseWriter, r *http.Request, cs ctxSessio
 type guestRow struct {
 	Key, Cluster, Name, Type, Node, Flags, Group, Search string
 	VMID, Tier, VCPUs                                    int
-	Protect                                              bool
+	Protect, UsedEst                                     bool
 	Mem, Prov, Used, Daily                               float64
 }
 
+// siteRows are the guests of one cluster, under a heading with its role.
+type siteRows struct {
+	Label, Role string
+	Rows        []guestRow
+}
+
 type guestsData struct {
-	Rows     []guestRow
+	Sites    []siteRows
+	Rows     int
 	Chosen   int
 	Total    int
 	Clusters int
+	Both     bool // guests of a DR site are listed too
 }
 
 func guestKey(clusterID string, g *model.Guest) string {
 	return clusterID + "_" + strings.ReplaceAll(g.ID, "/", "_")
 }
 
+// guestClusters are the read clusters whose guests can be chosen: production first,
+// then DR sites, whose guests would be protected back to production.
+func (s *State) guestClusters() []*cluster {
+	var out []*cluster
+	for _, role := range []string{model.RoleProduction, model.RoleDR} {
+		for _, c := range s.clusters {
+			if c.Status == stDone && c.Data != nil && c.Role == role {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
 func (s *Server) guestsPage(w http.ResponseWriter, r *http.Request, cs ctxSession) {
 	p := s.authPage(r, cs, "guests", "g.title")
 	var d guestsData
 	s.st.mu.Lock()
-	for _, c := range s.st.clusters {
-		if c.Status != stDone || c.Data == nil || c.Role != model.RoleProduction {
-			continue
+	for _, c := range s.st.guestClusters() {
+		if c.Role == model.RoleProduction {
+			d.Clusters++
+		} else {
+			d.Both = true
 		}
-		d.Clusters++
+		site := siteRows{Label: c.Label, Role: i18n.T(p.Lang, "role."+c.Role)}
 		for i := range c.Data.Guests {
 			g := &c.Data.Guests[i]
 			if g.Template {
@@ -510,13 +615,18 @@ func (s *Server) guestsPage(w http.ResponseWriter, r *http.Request, cs ctxSessio
 			}
 			row := guestRow{Key: guestKey(c.ID, g), Cluster: c.Label, Name: g.Name, Type: i18n.T(p.Lang, "type."+g.Type), Node: g.Node,
 				Flags: strings.Join(fl, ", "), Group: g.Group, VMID: g.VMID, Tier: g.Tier, VCPUs: g.VCPUs, Protect: g.Protect,
-				Mem: float64(g.MemBytes), Prov: float64(g.ProvisionedBytes), Used: float64(g.UsedBytesEst), Daily: g.DailyWriteBytes()}
+				Mem: float64(g.MemBytes), Prov: float64(g.ProvisionedBytes), Used: float64(g.UsedBytesEst), Daily: g.DailyWriteBytes(),
+				UsedEst: g.UsedIsEstimate()}
 			row.Search = strings.ToLower(strings.Join([]string{strconv.Itoa(g.VMID), g.Name, c.Label, g.Node, row.Type, row.Flags, g.Group, g.Pool, g.Tags}, " "))
-			d.Rows = append(d.Rows, row)
+			site.Rows = append(site.Rows, row)
 			d.Total++
 			if g.Protect {
 				d.Chosen++
 			}
+		}
+		if len(site.Rows) > 0 {
+			d.Sites = append(d.Sites, site)
+			d.Rows += len(site.Rows)
 		}
 	}
 	s.st.mu.Unlock()
@@ -524,37 +634,50 @@ func (s *Server) guestsPage(w http.ResponseWriter, r *http.Request, cs ctxSessio
 	s.render(w, "guests", p)
 }
 
+// guestsPost saves the choices, says so with the count, and moves on to the
+// questions. A group name that cannot be used keeps the page open and names it.
 func (s *Server) guestsPost(w http.ResponseWriter, r *http.Request, cs ctxSession) {
 	shown := map[string]bool{}
 	for _, k := range r.PostForm["g"] {
 		shown[k] = true
 	}
+	var bad []string
+	chosen, total := 0, 0
 	s.st.mu.Lock()
-	for _, c := range s.st.clusters {
-		if c.Status != stDone || c.Data == nil || c.Role != model.RoleProduction {
-			continue
-		}
+	for _, c := range s.st.guestClusters() {
 		for i := range c.Data.Guests {
 			g := &c.Data.Guests[i]
-			k := guestKey(c.ID, g)
-			if g.Template || !shown[k] {
+			if g.Template {
 				continue
 			}
-			tier, _ := strconv.Atoi(r.PostForm.Get("t_" + k))
-			if tier < 1 || tier > 3 {
-				tier = 2
+			k := guestKey(c.ID, g)
+			if shown[k] {
+				tier, _ := strconv.Atoi(r.PostForm.Get("t_" + k))
+				if tier < 1 || tier > 3 {
+					tier = 2
+				}
+				group := strings.TrimSpace(r.PostForm.Get("grp_" + k))
+				if group != "" && (utf8.RuneCountInString(group) > 40 || !labelOK.MatchString(group)) {
+					bad = append(bad, fmt.Sprintf("%s (%d)", g.Name, g.VMID))
+					group = g.Group // keep what was saved before
+				}
+				g.Protect, g.Tier, g.Group = r.PostForm.Get("p_"+k) == "1", tier, group
+				s.st.choices[c.ID+"/"+g.ID] = choice{Protect: g.Protect, Tier: tier, Group: group}
 			}
-			group := strings.TrimSpace(r.PostForm.Get("grp_" + k))
-			if utf8.RuneCountInString(group) > 40 || !labelOK.MatchString(group) {
-				group = ""
+			total++
+			if g.Protect {
+				chosen++
 			}
-			g.Protect, g.Tier, g.Group = r.PostForm.Get("p_"+k) == "1", tier, group
-			s.st.choices[c.ID+"/"+g.ID] = choice{Protect: g.Protect, Tier: tier, Group: group}
 		}
 	}
 	s.st.mu.Unlock()
-	s.flash(cs, "saved")
-	http.Redirect(w, r, "/guests", http.StatusSeeOther)
+	if len(bad) > 0 {
+		s.flashError(cs, i18n.F(s.lang(cs), "g.bad_group", strings.Join(bad, ", ")))
+		http.Redirect(w, r, "/guests", http.StatusSeeOther)
+		return
+	}
+	s.flashText(cs, i18n.F(s.lang(cs), "g.saved", chosen, total))
+	http.Redirect(w, r, "/questions", http.StatusSeeOther)
 }
 
 // ---------- questions ----------
@@ -567,6 +690,19 @@ type questionsData struct {
 	Compliance []string
 	Tools      []string
 	OtherRules string
+	AllRules   bool // every listed rule is ticked
+}
+
+func newQuestionsData(a model.Answers) questionsData {
+	d := questionsData{A: a, Compliance: complianceOpts, Tools: toolOpts, OtherRules: otherRules(a.Compliance), AllRules: true}
+	for _, c := range complianceOpts {
+		found := false
+		for _, x := range a.Compliance {
+			found = found || x == c
+		}
+		d.AllRules = d.AllRules && found
+	}
+	return d
 }
 
 func (s *Server) questionsPage(w http.ResponseWriter, r *http.Request, cs ctxSession) {
@@ -574,7 +710,7 @@ func (s *Server) questionsPage(w http.ResponseWriter, r *http.Request, cs ctxSes
 	s.st.mu.Lock()
 	a := s.st.answers
 	s.st.mu.Unlock()
-	p.D = questionsData{A: a, Compliance: complianceOpts, Tools: toolOpts, OtherRules: otherRules(a.Compliance)}
+	p.D = newQuestionsData(a)
 	s.render(w, "questions", p)
 }
 
@@ -627,9 +763,13 @@ func (s *Server) questionsPost(w http.ResponseWriter, r *http.Request, cs ctxSes
 		ReIP:     oneOf(f.Get("reip"), "yes", "no", "unsure"), SimFrequency: oneOf(f.Get("sim"), "monthly", "quarterly", "yearly", "unsure"),
 		Repository: oneOf(f.Get("repo"), "nfs", "iscsi", "fc", "unsure"), OtherTools: clip(f.Get("tools_other"), 200), Notes: clip(f.Get("notes"), 2000),
 	}
-	for _, c := range f["compliance"] {
-		if oneOf(c, complianceOpts...) != "" {
-			a.Compliance = append(a.Compliance, c)
+	if f.Get("compliance_all") == "1" {
+		a.Compliance = append(a.Compliance, complianceOpts...)
+	} else {
+		for _, c := range f["compliance"] {
+			if oneOf(c, complianceOpts...) != "" {
+				a.Compliance = append(a.Compliance, c)
+			}
 		}
 	}
 	for _, o := range strings.Split(clip(f.Get("compliance_other"), 200), ",") {
@@ -674,13 +814,13 @@ func (s *Server) questionsPost(w http.ResponseWriter, r *http.Request, cs ctxSes
 	s.st.mu.Unlock()
 	if len(errs) > 0 {
 		p.Error = strings.Join(errs, " ")
-		p.D = questionsData{A: a, Compliance: complianceOpts, Tools: toolOpts, OtherRules: otherRules(a.Compliance)}
+		p.D = newQuestionsData(a)
 		w.WriteHeader(http.StatusBadRequest)
 		s.render(w, "questions", p)
 		return
 	}
-	s.flash(cs, "saved")
-	http.Redirect(w, r, "/questions", http.StatusSeeOther)
+	s.flash(cs, "q.saved")
+	http.Redirect(w, r, "/report", http.StatusSeeOther)
 }
 
 // ---------- report ----------
@@ -728,28 +868,37 @@ func (s *Server) reportData(lang string) reportData {
 		return d
 	}
 	d.ShowSummary = true
-	wl := sizing.Sum(rep)
-	st := sizing.Calculate(wl.Basis(rep.SizingBasis), wl.Daily, rep.Answers.ArchiveMonthly, rep.Answers.ArchiveYearly)
-	fit := sizing.DRFit(rep, st, wl)
+	plan := sizing.MakePlan(rep)
+	wl, st := plan.Work, plan.Store
 	T := func(k string) string { return i18n.T(lang, k) }
-	status := fit.Overall()
+	status := plan.Overall()
 	siteText := T("fit." + status)
-	if fit.Mode == "none" {
+	if !plan.Both() && plan.Dirs[0].Fit.Mode == "none" {
 		siteText = T("fit.none")
+	}
+	avgSub := T("p.avg")
+	if plan.Both() {
+		avgSub = T("p.busier")
 	}
 	d.Tiles = []tile{
 		{T("tile.guests"), strconv.Itoa(wl.Guests), fmt.Sprintf("%d VM · %d CT", wl.VMs, wl.Containers), ""},
 		{T("tile.data"), fmtBytesWeb(st.Data), T("basis." + rep.SizingBasis), ""},
 		{T("tile.change"), fmtBytesWeb(st.Daily), i18n.F(lang, "p.pct_of_data", fmtPctWeb(st.ChangePct)), ""},
-		{T("tile.avg"), fmtMbpsWeb(st.AvgMbps), T("p.avg"), ""},
-		{T("tile.peak"), fmtMbpsWeb(sizing.Mbps(wl.PeakBps)), T("p.peak"), ""},
+		{T("tile.avg"), fmtMbpsWeb(plan.AvgMbps), avgSub, ""},
+		{T("tile.peak"), fmtMbpsWeb(plan.PeakMbps), T("p.peak"), ""},
 		{T("tile.dr"), fmtBytesWeb(st.Target), T("p.storage_types"), ""},
 		{T("tile.repo"), fmtBytesWeb(st.Share), "NFS · iSCSI · FC", ""},
 		{T("tile.total"), fmtBytesWeb(st.Total), i18n.F(lang, "p.ratio_total", st.Ratio), ""},
 		{T("tile.site"), siteText, drLabels(rep), "fit-" + status},
 	}
-	for _, c := range fit.Checks {
-		d.Checks = append(d.Checks, tile{Label: T("chk." + c.Key), Value: T("fit." + c.Status), Class: "fit-" + c.Status})
+	for _, dir := range plan.Dirs {
+		prefix := ""
+		if plan.Both() {
+			prefix = strings.Join(dir.FromSites, ", ") + " → " + strings.Join(dir.ToSites, ", ") + ": "
+		}
+		for _, c := range dir.Fit.Checks {
+			d.Checks = append(d.Checks, tile{Label: prefix + T("chk."+c.Key), Value: T("fit." + c.Status), Class: "fit-" + c.Status})
+		}
 	}
 	return d
 }

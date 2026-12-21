@@ -65,6 +65,13 @@ func Production() Env {
 		if i%9 == 0 {
 			g.HA = "started"
 		}
+		switch i % 4 {
+		case 0, 1:
+			g.Agent = "up"
+			g.FSUsed = uint64(float64(total) * GiB * (0.25 + 0.3*rng.Float64()))
+		case 2:
+			g.Agent = "down"
+		}
 		env.Guests = append(env.Guests, g)
 		id++
 	}
@@ -78,6 +85,20 @@ func Production() Env {
 			Disks: []string{"san-lvm:vm-162-disk-0,size=80G"}, Nets: []string{"vmbr0"}},
 		Guest{VMID: 9000, Type: "qemu", Name: "tmpl-debian13", Node: "pve1", Template: true, Cores: 2, Mem: 2 * GiB,
 			Disks: []string{"local-lvm:base-9000-disk-0,size=20G"}, Nets: []string{"vmbr0"}},
+		// Windows: one on IDE with an emulated card, one on VirtIO with the guest tools
+		Guest{VMID: 163, Type: "qemu", Name: "win-legacy", Node: "pve1", Running: true, Cores: 4, Mem: 8 * GiB, OSType: "win10", Bus: "ide", NIC: "e1000",
+			Disks: []string{"local-lvm:vm-163-disk-0,size=120G"}, Nets: []string{"vmbr0"}, WriteBps: 2e5},
+		Guest{VMID: 164, Type: "qemu", Name: "win-sql", Node: "pve2", Running: true, Cores: 8, Mem: 32 * GiB, OSType: "win11", Agent: "up", FSUsed: 140 * GiB,
+			Disks: []string{"san-lvm:vm-164-disk-0,size=300G"}, Nets: []string{"vmbr0", "vmbr1.20"}, WriteBps: 1.2e6},
+		// made two days ago, on an ID whose old guest wrote a lot
+		Guest{VMID: 165, Type: "qemu", Name: "new-web", Node: "pve3", Running: true, Cores: 2, Mem: 4 * GiB, Agent: "up", FSUsed: 6 * GiB,
+			Disks: []string{"local-lvm:vm-165-disk-0,size=32G"}, Nets: []string{"vmbr0"}, WriteBps: 3e4, Created: 1766188800 - 2*86400, OldBps: 4e7},
+		// made this morning
+		Guest{VMID: 166, Type: "qemu", Name: "new-api", Node: "pve1", Running: true, Cores: 2, Mem: 4 * GiB,
+			Disks: []string{"local-lvm:vm-166-disk-0,size=32G"}, Nets: []string{"vmbr0"}, WriteBps: 5e4, Created: 1766188800 - 6*3600},
+		// HA on local ZFS with no replication job
+		Guest{VMID: 170, Type: "qemu", Name: "ha-zfs", Node: "pve3", Running: true, Cores: 2, Mem: 4 * GiB, HA: "started",
+			Disks: []string{"zfs-ct:vm-170-disk-0,size=50G"}, Nets: []string{"vmbr0"}, WriteBps: 5e4},
 	)
 	for i := 0; i < 12; i++ {
 		id := 200 + i
@@ -94,12 +115,20 @@ func Production() Env {
 			Disks: []string{"zfs-ct:subvol-230-disk-0,size=200G"}, Nets: []string{"vmbr0"}, WriteBps: 3e5, RootUsed: 90 * GiB},
 		Guest{VMID: 231, Type: "lxc", Name: "ct-media", Node: "pve2", Running: true, Cores: 2, Mem: 4 * GiB,
 			Disks: []string{"local-lvm:vm-231-disk-0,size=16G", "/mnt/media,mp=/media"}, Nets: []string{"vmbr0"}, WriteBps: 1e5, RootUsed: 5 * GiB},
+		// KVMDR Discover itself, found by its MAC address
+		Guest{VMID: 240, Type: "lxc", Name: "kvmdr-discover", Node: "pve1", Running: true, Cores: 1, Mem: GiB / 2,
+			Disks: []string{"local-lvm:vm-240-disk-0,size=1G"}, Nets: []string{"vmbr0"}, WriteBps: 1e3, RootUsed: 16 << 20, MAC: DiscoverMAC},
 	)
+	var preferred []string
 	for _, g := range env.Guests {
 		if g.HA != "" {
 			env.HA = append(env.HA, map[string]any{"sid": fmt.Sprintf("vm:%d", g.VMID), "state": g.HA, "type": "vm"})
+			if g.Node == "pve1" {
+				preferred = append(preferred, fmt.Sprintf("vm:%d", g.VMID))
+			}
 		}
 	}
+	env.HARules = []map[string]any{{"rule": "prefer-pve1", "type": "node-affinity", "resources": strings.Join(preferred, ","), "nodes": "pve1:2,pve2:1", "strict": 0}}
 
 	// storage use from the guests' disks
 	alloc := map[string]map[string]uint64{} // storage -> node -> bytes
@@ -138,6 +167,9 @@ func Production() Env {
 	return env
 }
 
+// DiscoverMAC is the MAC address of the Discover container in Production.
+const DiscoverMAC = "BC:24:11:DC:00:01"
+
 // DRSite is a two node DR cluster without vmbr2.
 func DRSite() Env {
 	tb := uint64(1e12)
@@ -153,7 +185,8 @@ func DRSite() Env {
 			{Name: "dr-thin", Type: "lvmthin", Content: "images,rootdir", Total: 40 * tb, Used: 1 * tb},
 		},
 		Guests: []Guest{
-			{VMID: 100, Type: "qemu", Name: "dr-dc", Node: "dr1", Running: true, Cores: 2, Mem: 4 * GiB, Disks: []string{"dr-thin:vm-100-disk-0,size=60G"}, Nets: []string{"vmbr0"}, WriteBps: 2e4},
+			{VMID: 100, Type: "qemu", Name: "dr-dc", Node: "dr1", Running: true, Cores: 2, Mem: 4 * GiB, Disks: []string{"dr-thin:vm-100-disk-0,size=60G"}, Nets: []string{"vmbr0"}, WriteBps: 2e4, Agent: "up", FSUsed: 12 * GiB},
+			{VMID: 101, Type: "qemu", Name: "dr-files", Node: "dr2", Running: true, Cores: 4, Mem: 16 * GiB, Disks: []string{"dr-thin:vm-101-disk-0,size=500G"}, Nets: []string{"vmbr1.40"}, WriteBps: 4e5, Agent: "up", FSUsed: 210 * GiB},
 		},
 	}
 }
@@ -168,7 +201,7 @@ func Standalone8() Env {
 			{Name: "local-zfs", Type: "zfspool", Content: "images,rootdir", Total: 3.5e12, Used: 1.1e12},
 		},
 		Guests: []Guest{
-			{VMID: 101, Type: "qemu", Name: "branch-fs", Node: "branch01", Running: true, Cores: 4, Mem: 16 * GiB, Disks: []string{"local-zfs:vm-101-disk-0,size=1T"}, Nets: []string{"vmbr0"}, WriteBps: 9e5},
+			{VMID: 101, Type: "qemu", Name: "branch-fs", Node: "branch01", Running: true, Cores: 4, Mem: 16 * GiB, Disks: []string{"local-zfs:vm-101-disk-0,size=1T"}, Nets: []string{"vmbr0"}, WriteBps: 9e5, Agent: "up", FSUsed: 300 * GiB},
 			{VMID: 102, Type: "qemu", Name: "branch-pos", Node: "branch01", Running: true, Cores: 2, Mem: 8 * GiB, Disks: []string{"local-zfs:vm-102-disk-0,size=120G"}, Nets: []string{"vmbr0"}, WriteBps: 3e5},
 			{VMID: 103, Type: "lxc", Name: "branch-dns", Node: "branch01", Running: true, Cores: 1, Mem: 1 * GiB, Disks: []string{"local-zfs:subvol-103-disk-0,size=8G"}, Nets: []string{"vmbr0"}, WriteBps: 1e4, RootUsed: 2 * GiB},
 		},

@@ -121,16 +121,33 @@ func anonymise(r *model.Report, lang string) {
 			c.Warnings[wi] = w
 		}
 		c.Name = label
-		groups := map[string]string{}
-		for hi := range c.HA {
-			g := c.HA[hi].Group
+		groups := map[string]string{} // HA groups and HA rules share one numbering
+		haName := func(g string) string {
 			if g == "" {
-				continue
+				return ""
 			}
 			if _, ok := groups[g]; !ok {
 				groups[g] = fmt.Sprintf("#%d", len(groups)+1)
 			}
-			c.HA[hi].Group = groups[g]
+			return groups[g]
+		}
+		for hi := range c.HA {
+			c.HA[hi].Group = haName(c.HA[hi].Group)
+		}
+		for ri := range c.HARules {
+			c.HARules[ri].ID = haName(c.HARules[ri].ID)
+			for k, n := range c.HARules[ri].Nodes {
+				name, prio, _ := strings.Cut(n, ":")
+				c.HARules[ri].Nodes[k] = mapNode(name)
+				if prio != "" {
+					c.HARules[ri].Nodes[k] += ":" + prio
+				}
+			}
+		}
+		for gi := range c.Guests {
+			for k, x := range c.Guests[gi].HARules {
+				c.Guests[gi].HARules[k] = haName(x)
+			}
 		}
 	}
 	for i, n := range r.DRTarget.Nodes {
@@ -155,17 +172,13 @@ const (
 	GuestsFile = "discover-guests.csv"
 )
 
-// dataJSON is the report plus the worked sizing, as attached to the PDF.
-func dataJSON(r *model.Report, w sizing.Workload, st sizing.Storage, fit sizing.Fit) ([]byte, error) {
+// dataJSON is the report plus the worked sizing, as attached to the PDF. With
+// guests of the DR site protected, the sizing has a second direction.
+func dataJSON(r *model.Report, plan sizing.Plan) ([]byte, error) {
 	out := struct {
 		*model.Report
-		Sizing struct {
-			Workload sizing.Workload `json:"workload"`
-			Storage  sizing.Storage  `json:"storage"`
-			Fit      sizing.Fit      `json:"dr_fit"`
-		} `json:"sizing"`
-	}{Report: r}
-	out.Sizing.Workload, out.Sizing.Storage, out.Sizing.Fit = w, st, fit
+		Sizing sizing.Plan `json:"sizing"`
+	}{Report: r, Sizing: plan}
 	return json.MarshalIndent(out, "", "  ")
 }
 
@@ -175,7 +188,7 @@ func guestsCSV(r *model.Report) ([]byte, error) {
 	cw := csv.NewWriter(&buf)
 	_ = cw.Write([]string{"cluster", "role", "vmid", "type", "name", "node", "status", "template", "protect", "tier", "group",
 		"vcpus", "memory_gib", "provisioned_gb", "used_gb_est", "daily_change_gb", "write_avg_mbps", "write_peak_mbps",
-		"history_days", "storages", "networks", "flags"})
+		"history_days", "storages", "networks", "flags", "used_source", "guest_agent", "os_name", "boot_disk", "virtio", "ha_rules"})
 	for _, c := range r.Clusters {
 		for _, g := range c.Guests {
 			stores := map[string]bool{}
@@ -194,7 +207,7 @@ func guestsCSV(r *model.Report) ([]byte, error) {
 				strconv.Itoa(g.VCPUs), f2(float64(g.MemBytes) / (1 << 30)), f2(float64(g.ProvisionedBytes) / 1e9),
 				f2(float64(g.UsedBytesEst) / 1e9), f2(g.DailyWriteBytes() / 1e9), f2(sizing.Mbps(g.WriteAvgBps)),
 				f2(sizing.Mbps(g.WritePeakBps)), f2(g.HistoryDays), strings.Join(sl, " "), strings.Join(g.Networks, " "),
-				strings.Join(g.Flags, " ")}
+				strings.Join(g.Flags, " "), g.UsedSource, g.Agent, g.OSName, g.BootBus, g.VirtIO, strings.Join(g.HARules, " ")}
 			for i := range rec {
 				rec[i] = safeCell(rec[i])
 			}

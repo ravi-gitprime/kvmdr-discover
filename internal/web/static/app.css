@@ -155,3 +155,10 @@ table.fitlist { max-width: 720px; }
   .tools { margin-left: 0; }
   h1 { font-size: 25px; }
 }
+
+/* guests grouped by site */
+table.guests tr.site th { text-align: left; background: var(--soft, #f5f4f2); color: var(--ink, #14171c); font-weight: 600; padding: 10px 12px; border-top: 1px solid var(--line); }
+/* what a read found */
+.card.found h3 { font-size: 15px; margin: 18px 0 4px; }
+.card.found table.list { margin-top: 6px; }
+.checks .check.all { font-weight: 600; }

@@ -24,7 +24,8 @@
   // Guests: filter, protect all or none of the shown rows, set a tier for them.
   var form = document.getElementById("guests");
   if (form) {
-    var rows = Array.prototype.slice.call(form.querySelectorAll("tbody tr"));
+    var rows = Array.prototype.slice.call(form.querySelectorAll("tbody tr.guest"));
+    var sites = Array.prototype.slice.call(form.querySelectorAll("tbody tr.site"));
     var shown = function () { return rows.filter(function (r) { return !r.hidden; }); };
     var count = document.getElementById("count");
     var fmt = function (s, a, b) {
@@ -38,6 +39,14 @@
     document.getElementById("filter").addEventListener("input", function (e) {
       var q = e.target.value.trim().toLowerCase();
       rows.forEach(function (r) { r.hidden = q !== "" && r.dataset.search.indexOf(q) < 0; });
+      // a site heading shows while any of its guests show
+      sites.forEach(function (h) {
+        var any = false;
+        for (var n = h.nextElementSibling; n && !n.classList.contains("site"); n = n.nextElementSibling) {
+          if (!n.hidden) { any = true; break; }
+        }
+        h.hidden = !any;
+      });
     });
     var setAll = function (v) {
       shown().forEach(function (r) { r.querySelector("input.protect").checked = v; });
@@ -52,6 +61,20 @@
     });
     form.addEventListener("change", function (e) {
       if (e.target.classList && e.target.classList.contains("protect")) { recount(); }
+    });
+  }
+
+  // Questions: Select all ticks every listed rule; untick one and Select all goes off.
+  var rulesAll = document.getElementById("rulesAll");
+  if (rulesAll) {
+    var rules = Array.prototype.slice.call(document.querySelectorAll("#rules input[name=compliance]"));
+    rulesAll.addEventListener("change", function () {
+      rules.forEach(function (c) { c.checked = rulesAll.checked; });
+    });
+    rules.forEach(function (c) {
+      c.addEventListener("change", function () {
+        rulesAll.checked = rules.every(function (x) { return x.checked; });
+      });
     });
   }
 

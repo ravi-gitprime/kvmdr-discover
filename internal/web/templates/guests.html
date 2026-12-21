@@ -1,6 +1,6 @@
 {{define "content"}}
 <h1>{{.T "g.title"}}</h1>
-<p class="lead">{{.T "g.intro"}}</p>
+<p class="lead">{{.T "g.intro"}}{{if .D.Both}}<br>{{.T "g.intro_both"}}{{end}}</p>
 {{if not .D.Rows}}<p class="empty">{{.T "g.empty"}}</p>{{else}}
 <form method="post" action="/guests" id="guests">
  <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -16,18 +16,20 @@
  <table class="list guests">
   <thead><tr><th>{{.T "col.protect"}}</th><th class="num">{{.T "col.id"}}</th><th>{{.T "col.name"}}</th><th>{{.T "col.type"}}</th><th>{{.T "col.cluster"}}</th><th>{{.T "col.node"}}</th><th class="num">{{.T "col.vcpu"}}</th><th class="num">{{.T "col.ram"}}</th><th class="num">{{.T "col.size"}}</th><th class="num">{{.T "col.used"}}</th><th class="num">{{.T "col.change"}}</th><th>{{.T "col.notes"}}</th><th>{{.T "col.tier"}}</th><th>{{.T "col.group"}}</th></tr></thead>
   <tbody>
-  {{range .D.Rows}}<tr data-search="{{.Search}}">
+  {{range .D.Sites}}<tr class="site"><th colspan="14" scope="rowgroup">{{.Label}} · {{.Role}}</th></tr>
+  {{range .Rows}}<tr class="guest" data-search="{{.Search}}">
    <td><input type="hidden" name="g" value="{{.Key}}"><input type="checkbox" class="protect" name="p_{{.Key}}" value="1"{{if .Protect}} checked{{end}} aria-label="{{$.T "col.protect"}} {{.Name}}"></td>
    <td class="num">{{.VMID}}</td><td>{{.Name}}</td><td>{{.Type}}</td><td>{{.Cluster}}</td><td>{{.Node}}</td>
-   <td class="num">{{.VCPUs}}</td><td class="num">{{gib .Mem}}</td><td class="num">{{bytes .Prov}}</td><td class="num">{{bytes .Used}}</td><td class="num">{{bytes .Daily}}</td>
+   <td class="num">{{.VCPUs}}</td><td class="num">{{gib .Mem}}</td><td class="num">{{bytes .Prov}}</td><td class="num">{{if .UsedEst}}≈ {{end}}{{bytes .Used}}</td><td class="num">{{bytes .Daily}}</td>
    <td class="flags">{{.Flags}}</td>
    <td><select name="t_{{.Key}}" class="tier" aria-label="{{$.T "col.tier"}}">{{$t := .Tier}}<option value="1"{{if eq $t 1}} selected{{end}}>1</option><option value="2"{{if eq $t 2}} selected{{end}}>2</option><option value="3"{{if eq $t 3}} selected{{end}}>3</option></select></td>
    <td><input name="grp_{{.Key}}" value="{{.Group}}" maxlength="40" class="group" aria-label="{{$.T "col.group"}}"></td>
   </tr>
-  {{end}}
+  {{end}}{{end}}
   </tbody>
  </table>
  </div>
+ <p class="hint">{{.T "g.used_note"}}</p>
  <div class="actions"><button class="primary">{{.T "btn.save"}}</button></div>
 </form>
 {{end}}

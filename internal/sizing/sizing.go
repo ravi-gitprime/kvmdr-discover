@@ -94,19 +94,33 @@ type Workload struct {
 	Flagged     map[string]int `json:"flagged"`
 }
 
-// Protected returns the guests marked for protection, with their cluster.
+// Protected returns every guest marked for protection, with its cluster. With guests
+// of the DR site protected too, replication runs both ways.
 func Protected(r *model.Report) []GuestRef {
 	var out []GuestRef
 	for ci := range r.Clusters {
-		c := &r.Clusters[ci]
-		if c.Role != model.RoleProduction {
-			continue
+		out = append(out, protectedIn(&r.Clusters[ci])...)
+	}
+	return out
+}
+
+// ProtectedOn returns the protected guests on clusters of one role.
+func ProtectedOn(r *model.Report, role string) []GuestRef {
+	var out []GuestRef
+	for ci := range r.Clusters {
+		if c := &r.Clusters[ci]; c.Role == role {
+			out = append(out, protectedIn(c)...)
 		}
-		for gi := range c.Guests {
-			g := &c.Guests[gi]
-			if g.Protect && !g.Template {
-				out = append(out, GuestRef{Cluster: c, Guest: g})
-			}
+	}
+	return out
+}
+
+func protectedIn(c *model.Cluster) []GuestRef {
+	var out []GuestRef
+	for gi := range c.Guests {
+		g := &c.Guests[gi]
+		if g.Protect && !g.Template {
+			out = append(out, GuestRef{Cluster: c, Guest: g})
 		}
 	}
 	return out
@@ -117,14 +131,22 @@ type GuestRef struct {
 	Guest   *model.Guest
 }
 
-// Sum adds up the protected guests.
-func Sum(r *model.Report) Workload {
+// Sum adds up every protected guest.
+func Sum(r *model.Report) Workload { return SumOf(Protected(r)) }
+
+// SumOf adds up the given guests.
+func SumOf(prot []GuestRef) Workload {
 	w := Workload{ByTier: map[int]int{}, Flagged: map[string]int{}}
-	prot := Protected(r)
 	inProt := map[*model.Guest]bool{}
+	var clusters []*model.Cluster
+	seen := map[*model.Cluster]bool{}
 	for _, p := range prot {
 		g := p.Guest
 		inProt[g] = true
+		if !seen[p.Cluster] {
+			seen[p.Cluster] = true
+			clusters = append(clusters, p.Cluster)
+		}
 		w.Guests++
 		if g.Type == "lxc" {
 			w.Containers++
@@ -144,17 +166,13 @@ func Sum(r *model.Report) Workload {
 	}
 	// The cluster peak series covers every guest; scale it to the protected share
 	// of writes so unprotected guests do not inflate the bandwidth.
-	for ci := range r.Clusters {
-		c := &r.Clusters[ci]
-		if c.Role != model.RoleProduction {
-			continue
-		}
-		var all, prot float64
+	for _, c := range clusters {
+		var all, part float64
 		for gi := range c.Guests {
 			g := &c.Guests[gi]
 			all += g.WritePeakBps
 			if inProt[g] {
-				prot += g.WritePeakBps
+				part += g.WritePeakBps
 			}
 		}
 		var top float64
@@ -164,10 +182,126 @@ func Sum(r *model.Report) Workload {
 			}
 		}
 		if all > 0 {
-			w.PeakBps += top * prot / all
+			w.PeakBps += top * part / all
 		}
 	}
 	return w
+}
+
+// Direction is protection one way: the guests of one side, recovered on the other.
+type Direction struct {
+	From      string   `json:"from"` // the role of the side the guests run on: production or dr
+	FromSites []string `json:"from_sites"`
+	ToSites   []string `json:"to_sites"`
+	Work      Workload `json:"workload"`
+	Store     Storage  `json:"storage"`
+	Fit       Fit      `json:"fit"`
+	refs      []GuestRef
+}
+
+// Guests are the protected guests of this direction.
+func (d Direction) Guests() []GuestRef { return d.refs }
+
+// Plan is the sizing for every direction with protected guests.
+type Plan struct {
+	Dirs     []Direction `json:"directions"`
+	Work     Workload    `json:"workload"` // every protected guest
+	Store    Storage     `json:"storage"`  // every direction added up
+	AvgMbps  float64     `json:"avg_mbps"` // the busier direction
+	PeakMbps float64     `json:"peak_mbps"`
+}
+
+// Both is true when replication runs both ways.
+func (p Plan) Both() bool { return len(p.Dirs) > 1 }
+
+// Overall is the worst DR check result over the directions.
+func (p Plan) Overall() string {
+	worst := ""
+	rank := map[string]int{OK: 0, Unknown: 1, Warn: 2, Fail: 3}
+	for _, d := range p.Dirs {
+		o := d.Fit.Overall()
+		if worst == "" || rank[o] > rank[worst] {
+			worst = o
+		}
+	}
+	if worst == "" {
+		return Unknown
+	}
+	return worst
+}
+
+// MakePlan sizes production to the DR target and, when the customer protects guests
+// of the DR site too, the DR site back to production.
+func MakePlan(r *model.Report) Plan {
+	var p Plan
+	p.Work = Sum(r)
+	add := func(from string, refs []GuestRef, fit func(Storage) Fit) {
+		d := Direction{From: from, refs: refs}
+		d.Work = SumOf(refs)
+		d.Store = Calculate(d.Work.Basis(r.SizingBasis), d.Work.Daily, r.Answers.ArchiveMonthly, r.Answers.ArchiveYearly)
+		d.Fit = fit(d.Store)
+		for ci := range r.Clusters {
+			c := &r.Clusters[ci]
+			if c.Role == from {
+				d.FromSites = append(d.FromSites, c.Label)
+			} else {
+				d.ToSites = append(d.ToSites, c.Label)
+			}
+		}
+		if from == model.RoleProduction {
+			d.ToSites = siteNames(r, d.Fit)
+		}
+		p.Dirs = append(p.Dirs, d)
+		p.Store = addStorage(p.Store, d.Store)
+		p.AvgMbps = math.Max(p.AvgMbps, d.Store.AvgMbps)
+		p.PeakMbps = math.Max(p.PeakMbps, Mbps(d.Work.PeakBps))
+	}
+	prod := ProtectedOn(r, model.RoleProduction)
+	add(model.RoleProduction, prod, func(st Storage) Fit { return drFit(r, prod, st) })
+	if back := ProtectedOn(r, model.RoleDR); len(back) > 0 {
+		add(model.RoleDR, back, func(st Storage) Fit { return backFit(r, back, st) })
+	}
+	if p.Store.Data > 0 {
+		p.Store.ChangePct = p.Store.Daily / p.Store.Data * 100
+		p.Store.Ratio = p.Store.Total / p.Store.Data
+	}
+	p.Store.AvgMbps = p.AvgMbps
+	return p
+}
+
+// siteNames are the places production guests would recover to.
+func siteNames(r *model.Report, f Fit) []string {
+	var out []string
+	switch f.Mode {
+	case "cluster":
+		for _, c := range r.Clusters {
+			if c.Role == model.RoleDR {
+				out = append(out, c.Label)
+			}
+		}
+	case "nodes":
+		for _, n := range f.Nodes {
+			out = append(out, n.Cluster+" / "+n.Name)
+		}
+	}
+	return out
+}
+
+func addStorage(a, b Storage) Storage {
+	a.Data += b.Data
+	a.Daily += b.Daily
+	a.Replica += b.Replica
+	a.DRSnap += b.DRSnap
+	a.Sim += b.Sim
+	a.SimSnap += b.SimSnap
+	a.Base += b.Base
+	a.Journal += b.Journal
+	a.Archive += b.Archive
+	a.Target += b.Target
+	a.Share += b.Share
+	a.Overhead += b.Overhead
+	a.Total += b.Total
+	return a
 }
 
 // Basis picks used or provisioned bytes as the protected data figure.

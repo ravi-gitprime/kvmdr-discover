@@ -48,7 +48,7 @@ type Requirements struct {
 
 // Fit is the answer to "can the DR site run the protected guests?".
 type Fit struct {
-	Mode   string        `json:"mode"` // cluster, nodes, none
+	Mode   string        `json:"mode"` // cluster, nodes, none; back for the DR site's guests at production
 	Nodes  []FitNode     `json:"nodes"`
 	Checks []Check       `json:"checks"`
 	Req    *Requirements `json:"requirements,omitempty"`
@@ -69,18 +69,21 @@ func (f Fit) Overall() string {
 	return worst
 }
 
-// DRFit runs the checks for the report's DR target.
-func DRFit(r *model.Report, st Storage, w Workload) Fit {
-	f := Fit{Mode: r.DRTarget.Mode}
-	prot := Protected(r)
+// DRFit runs the checks for production guests at the report's DR target.
+func DRFit(r *model.Report, st Storage, _ Workload) Fit {
+	return drFit(r, ProtectedOn(r, model.RoleProduction), st)
+}
 
-	// Which nodes are the DR site?
-	type nodeRef struct {
-		c *model.Cluster
-		n *model.Node
-	}
+type nodeRef struct {
+	c *model.Cluster
+	n *model.Node
+}
+
+// drFit checks the DR target chosen on the Report page for the production guests.
+func drFit(r *model.Report, prot []GuestRef, st Storage) Fit {
+	mode := r.DRTarget.Mode
 	var drNodes []nodeRef
-	switch f.Mode {
+	switch mode {
 	case "cluster":
 		for ci := range r.Clusters {
 			c := &r.Clusters[ci]
@@ -107,6 +110,35 @@ func DRFit(r *model.Report, st Storage, w Workload) Fit {
 			}
 		}
 	}
+	repo := -1.0
+	if r.Answers.RepoFreeTB > 0 {
+		repo = r.Answers.RepoFreeTB * 1e12
+	}
+	return fitOn(mode, prot, drNodes, st, repo)
+}
+
+// backFit checks the production site for the DR site's own guests, when replication
+// runs both ways. The repository there was not asked about.
+func backFit(r *model.Report, back []GuestRef, st Storage) Fit {
+	var nodes []nodeRef
+	for ci := range r.Clusters {
+		c := &r.Clusters[ci]
+		if c.Role != model.RoleProduction {
+			continue
+		}
+		for ni := range c.Nodes {
+			if c.Nodes[ni].Online {
+				nodes = append(nodes, nodeRef{c, &c.Nodes[ni]})
+			}
+		}
+	}
+	return fitOn("back", back, nodes, st, -1)
+}
+
+// fitOn checks whether nodes can run the guests prot. repoFree is in bytes, or
+// below zero when not known.
+func fitOn(mode string, prot []GuestRef, drNodes []nodeRef, st Storage, repoFree float64) Fit {
+	f := Fit{Mode: mode}
 	isDRNode := map[string]bool{}
 	for _, d := range drNodes {
 		isDRNode[d.c.ID+":"+d.n.Name] = true
@@ -239,13 +271,14 @@ func DRFit(r *model.Report, st Storage, w Workload) Fit {
 
 	// Repository: only known if the customer told us its free space.
 	repo := Check{Key: "repository", Need: st.Share, Status: Unknown}
-	if r.Answers.RepoFreeTB > 0 {
-		repo.Have = r.Answers.RepoFreeTB * 1e12
+	if repoFree >= 0 {
+		repo.Have = repoFree
 		repo.Status = ratioStatus(st.Share, repo.Have)
 	}
 	f.Checks = append(f.Checks, repo)
 
-	// Networks used by protected guests that the DR site has no bridge for.
+	// Networks used by protected guests that the DR site has no bridge for. With no
+	// bridges read at the DR site, nothing can be said either way.
 	have := map[string]bool{}
 	for _, d := range drNodes {
 		for _, b := range d.n.Bridges {
@@ -253,16 +286,19 @@ func DRFit(r *model.Report, st Storage, w Workload) Fit {
 		}
 	}
 	nc := Check{Key: "networks", Need: float64(len(netList)), Status: OK}
-	for _, n := range netList {
-		if !have[n] {
-			nc.Missing = append(nc.Missing, n)
-		}
-	}
-	nc.Have = float64(len(netList) - len(nc.Missing))
-	if len(have) == 0 && len(netList) > 0 {
+	switch {
+	case len(have) == 0 && len(netList) > 0:
 		nc.Status = Unknown
-	} else if len(nc.Missing) > 0 {
-		nc.Status = Warn // KVMDR maps networks at failover, so this needs a mapping, not new hardware
+	default:
+		for _, n := range netList {
+			if !have[n] {
+				nc.Missing = append(nc.Missing, n)
+			}
+		}
+		nc.Have = float64(len(netList) - len(nc.Missing))
+		if len(nc.Missing) > 0 {
+			nc.Status = Warn // KVMDR maps networks at failover, so this needs a mapping, not new hardware
+		}
 	}
 	f.Checks = append(f.Checks, nc)
 	return f

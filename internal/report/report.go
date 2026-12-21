@@ -80,11 +80,9 @@ func Build(src *model.Report, opt Options) ([]byte, error) {
 		anonymise(r, lang)
 	}
 
-	wl := sizing.Sum(r)
-	st := sizing.Calculate(wl.Basis(r.SizingBasis), wl.Daily, r.Answers.ArchiveMonthly, r.Answers.ArchiveYearly)
-	fit := sizing.DRFit(r, st, wl)
+	plan := sizing.MakePlan(r)
 
-	js, err := dataJSON(r, wl, st, fit)
+	js, err := dataJSON(r, plan)
 	if err != nil {
 		return nil, err
 	}
@@ -119,14 +117,14 @@ func Build(src *model.Report, opt Options) ([]byte, error) {
 		pdf.RegisterImageOptionsReader(name, fpdf.ImageOptions{ImageType: "PNG"}, bytes.NewReader(assets.Must(name)))
 	}
 
-	d.cover(r, wl, st, fit)
+	d.cover(r, plan)
 	d.newPage()
-	d.environment(r)
+	d.environment(r, plan)
 	d.protection(r)
-	d.workloads(r, wl)
-	d.sizingSection(r, wl, st)
-	d.fitSection(r, fit, st)
-	d.answers(r)
+	d.workloads(r, plan.Work)
+	d.sizingSection(r, plan)
+	d.fitSection(r, plan)
+	d.answers(r, plan)
 	d.method(r)
 	d.next()
 	d.footers(opt.Version)
@@ -346,7 +344,8 @@ func (d *w) kv(rows [][2]string) {
 
 // ---------- cover ----------
 
-func (d *w) cover(r *model.Report, wl sizing.Workload, st sizing.Storage, fit sizing.Fit) {
+func (d *w) cover(r *model.Report, plan sizing.Plan) {
+	wl, st := plan.Work, plan.Store
 	d.pdf.AddPage()
 	pdf := d.pdf
 	band := 96.0
@@ -391,12 +390,15 @@ func (d *w) cover(r *model.Report, wl sizing.Workload, st sizing.Storage, fit si
 	d.y = band + 10
 	d.eyebrow(16, baseline(d.y, 7), d.T("p.summary"), cAcc)
 	d.y += 6
-	status := fit.Overall()
+	status := plan.Overall()
 	statusText, statusColor := d.T("fit."+status), statusRGB(status)
-	if fit.Mode == "none" {
+	if !plan.Both() && plan.Dirs[0].Fit.Mode == "none" {
 		statusText, statusColor = d.T("fit.none"), cMuted
 	}
-	peak := sizing.Mbps(wl.PeakBps)
+	avgSub := d.T("p.avg")
+	if plan.Both() {
+		avgSub = d.T("p.busier")
+	}
 	tiles := []struct {
 		label, value, sub string
 		c                 rgb
@@ -404,12 +406,12 @@ func (d *w) cover(r *model.Report, wl sizing.Workload, st sizing.Storage, fit si
 		{d.T("tile.guests"), fmtInt(wl.Guests), fmt.Sprintf("%d VM · %d CT", wl.VMs, wl.Containers), cInk},
 		{d.T("tile.data"), fmtBytes(st.Data), d.T("basis." + r.SizingBasis), cInk},
 		{d.T("tile.change"), fmtBytes(st.Daily), d.F("p.pct_of_data", fmtPct(st.ChangePct)), cInk},
-		{d.T("tile.avg"), fmtMbps(st.AvgMbps), d.T("p.avg"), cInk},
-		{d.T("tile.peak"), fmtMbps(peak), d.T("p.peak"), cInk},
+		{d.T("tile.avg"), fmtMbps(plan.AvgMbps), avgSub, cInk},
+		{d.T("tile.peak"), fmtMbps(plan.PeakMbps), d.T("p.peak"), cInk},
 		{d.T("tile.dr"), fmtBytes(st.Target), d.T("p.storage_types"), cInk},
 		{d.T("tile.repo"), fmtBytes(st.Share), "NFS · iSCSI · FC", cInk},
 		{d.T("tile.total"), fmtBytes(st.Total), d.F("p.ratio_total", st.Ratio), cInk},
-		{d.T("tile.site"), statusText, siteSub(d, r, fit), statusColor},
+		{d.T("tile.site"), statusText, siteSub(d, r, plan.Dirs[0].Fit), statusColor},
 	}
 	tw, th, g := (178.0-8)/3, 27.0, 4.0
 	for i, t := range tiles {
@@ -501,15 +503,19 @@ func nz(d *w, s string) string {
 
 // ---------- sections ----------
 
-func (d *w) environment(r *model.Report) {
+func (d *w) environment(r *model.Report, plan sizing.Plan) {
 	d.section(1, d.T("p.sec.env"))
+	d.diagram(r, plan)
 
 	d.sub(d.T("p.clusters"))
 	var rows [][]string
 	for _, c := range r.Clusters {
 		q := d.T("unknown")
-		if c.Quorate != nil {
+		switch {
+		case c.Quorate != nil:
 			q = map[bool]string{true: d.T("yes"), false: d.T("no")}[*c.Quorate]
+		case c.Standalone:
+			q = d.T("p.single_node")
 		}
 		rows = append(rows, []string{c.Label, d.T("role." + c.Role), c.Version, strconv.Itoa(len(c.Nodes)), strconv.Itoa(len(c.Guests)), q})
 	}
@@ -523,7 +529,7 @@ func (d *w) environment(r *model.Report) {
 			if !n.Online {
 				state = " (offline)"
 			}
-			rows = append(rows, []string{c.Label, n.Name + state, cpuName(n.CPUModel), intOr(n.Sockets), intOr(n.Threads), fmtGiB(float64(n.MemTotal)), fmtGiB(float64(n.MemUsed))})
+			rows = append(rows, []string{c.Label, n.Name + state, CPUName(n.CPUModel), intOr(n.Sockets), intOr(n.Threads), fmtGiB(float64(n.MemTotal)), fmtGiB(float64(n.MemUsed))})
 		}
 	}
 	d.table([]col{{d.T("col.cluster"), 16, 'L'}, {d.T("col.node"), 14, 'L'}, {d.T("col.cpu"), 30, 'L'}, {d.T("col.sockets"), 8, 'R'}, {d.T("col.threads"), 8, 'R'}, {d.T("col.ram"), 10, 'R'}, {d.T("col.ram_used"), 10, 'R'}}, rows, tableOpts{})
@@ -531,7 +537,7 @@ func (d *w) environment(r *model.Report) {
 	d.sub(d.T("p.storages"))
 	rows = nil
 	for _, c := range r.Clusters {
-		for _, s := range mergeStorages(c.Storages) {
+		for _, s := range MergeStorages(c.Storages) {
 			shared := d.T("no")
 			if s.Shared {
 				shared = d.T("yes")
@@ -551,15 +557,15 @@ func (d *w) environment(r *model.Report) {
 		if len(c.Ceph.Pools) > 0 {
 			rows = nil
 			for _, p := range c.Ceph.Pools {
-				rows = append(rows, []string{p.Name, strconv.Itoa(p.Size), fmtBytes(float64(p.BytesUsed)), fmtPct(p.PctUsed)})
+				rows = append(rows, []string{p.Name, strconv.Itoa(p.Size), strconv.Itoa(p.MinSize), fmtBytes(float64(p.BytesUsed)), fmtPct(p.PctUsed)})
 			}
-			d.table([]col{{d.T("col.pool"), 40, 'L'}, {d.T("col.copies"), 14, 'R'}, {d.T("col.space_used"), 16, 'R'}, {d.T("col.pct"), 12, 'R'}}, rows, tableOpts{})
+			d.table([]col{{d.T("col.pool"), 36, 'L'}, {d.T("col.copies"), 12, 'R'}, {d.T("col.min_copies"), 14, 'R'}, {d.T("col.space_used"), 14, 'R'}, {d.T("col.pct"), 10, 'R'}}, rows, tableOpts{})
 		}
 	}
 }
 
-// mergeStorages shows a local storage once with the sizes of all its nodes added up.
-func mergeStorages(in []model.Storage) []model.Storage {
+// MergeStorages shows a local storage once with the sizes of all its nodes added up.
+func MergeStorages(in []model.Storage) []model.Storage {
 	var out []model.Storage
 	idx := map[string]int{}
 	for _, s := range in {
@@ -583,7 +589,8 @@ func mergeStorages(in []model.Storage) []model.Storage {
 	return out
 }
 
-func cpuName(s string) string {
+// CPUName shortens a CPU model name for tables.
+func CPUName(s string) string {
 	r := strings.NewReplacer("(R)", "", "(TM)", "", "(tm)", "", " CPU ", " ", "  ", " ")
 	s = r.Replace(s)
 	if i := strings.Index(s, " @ "); i > 0 {
@@ -655,7 +662,9 @@ func (d *w) protection(r *model.Report) {
 		d.para(d.T("p.none_found"), 8.6, body, cMuted)
 	} else {
 		d.table([]col{{d.T("col.cluster"), 20, 'L'}, {d.T("col.guests"), 10, 'R'}, {d.T("col.state"), 40, 'L'}}, rows, tableOpts{})
+		d.haGuests(r)
 	}
+	d.kvmdrLines(d.protectionLines(r))
 }
 
 func yesNo(d *w, b bool) string {
@@ -700,9 +709,6 @@ func (d *w) workloads(r *model.Report, wl sizing.Workload) {
 	d.section(3, d.T("p.sec.work"))
 	var vms, cts, tmpl int
 	for _, c := range r.Clusters {
-		if c.Role != model.RoleProduction {
-			continue
-		}
 		for _, g := range c.Guests {
 			switch {
 			case g.Template:
@@ -720,7 +726,7 @@ func (d *w) workloads(r *model.Report, wl sizing.Workload) {
 	cols := []col{{d.T("col.guest"), 30, 'L'}, {d.T("col.type"), 10, 'L'}, {d.T("col.cluster"), 16, 'L'}, {d.T("col.size"), 12, 'R'}, {d.T("col.used"), 12, 'R'}, {d.T("col.change"), 12, 'R'}}
 	row := func(p sizing.GuestRef) []string {
 		g := p.Guest
-		return []string{guestName(g), d.T("type." + g.Type), p.Cluster.Label, fmtBytes(float64(g.ProvisionedBytes)), fmtBytes(float64(g.UsedBytesEst)), fmtBytes(g.DailyWriteBytes())}
+		return []string{guestName(g), d.T("type." + g.Type), p.Cluster.Label, fmtBytes(float64(g.ProvisionedBytes)), usedText(g), fmtBytes(g.DailyWriteBytes())}
 	}
 	d.sub(d.T("p.top_used"))
 	var rows [][]string
@@ -754,10 +760,42 @@ func (d *w) workloads(r *model.Report, wl sizing.Workload) {
 	} else {
 		d.table([]col{{d.T("col.guest"), 32, 'L'}, {d.T("col.cluster"), 18, 'L'}, {d.T("col.notes"), 40, 'L'}}, capRows(d, rows, 40, 3), tableOpts{})
 	}
+	d.para(d.T("p.used_note"), 7.8, body, cMuted)
+	d.readiness(r)
 }
 
-func (d *w) sizingSection(r *model.Report, wl sizing.Workload, st sizing.Storage) {
+// usedText marks a used figure worked out from how full the storage is.
+func usedText(g *model.Guest) string {
+	if g.UsedIsEstimate() {
+		return "≈ " + fmtBytes(float64(g.UsedBytesEst))
+	}
+	return fmtBytes(float64(g.UsedBytesEst))
+}
+
+func (d *w) sizingSection(r *model.Report, plan sizing.Plan) {
+	d.ensure(80) // the heading, the first lines and the storage table belong together
 	d.section(4, d.T("p.sec.size"))
+	for _, dir := range plan.Dirs {
+		if plan.Both() {
+			d.dirHead(dir)
+		}
+		d.sizingDir(r, dir)
+	}
+	d.para(d.T("p.peak_note"), 7.8, body, cMuted)
+	d.para(d.F("p.sync_note", 80), 7.8, body, cMuted)
+	for _, c := range r.Clusters {
+		if strings.HasPrefix(c.Version, "8.") || strings.HasPrefix(c.Version, "7.") {
+			d.para(d.T("p.peak_note8"), 7.8, body, cMuted)
+			break
+		}
+	}
+	if l := r.Answers.LinkMbps; l > 0 && plan.AvgMbps < l {
+		d.kvmdrLines([]string{d.T("mkt.link")})
+	}
+}
+
+func (d *w) sizingDir(r *model.Report, dir sizing.Direction) {
+	wl, st := dir.Work, dir.Store
 	if r.SizingBasis == "provisioned" {
 		d.para(d.F("p.basis_prov", fmtBytes(wl.Provisioned), fmtBytes(wl.Used)), 9, body, cInk)
 	} else {
@@ -820,13 +858,6 @@ func (d *w) sizingSection(r *model.Report, wl sizing.Workload, st sizing.Storage
 		brows = append(brows, [2]string{d.T("p.sync"), strings.Join(parts, "\n")})
 	}
 	d.kv(brows)
-	d.para(d.T("p.peak_note"), 7.8, body, cMuted)
-	for _, c := range r.Clusters {
-		if strings.HasPrefix(c.Version, "8.") || strings.HasPrefix(c.Version, "7.") {
-			d.para(d.T("p.peak_note8"), 7.8, body, cMuted)
-			break
-		}
-	}
 }
 
 func (d *w) duration(h float64) string {
@@ -836,8 +867,20 @@ func (d *w) duration(h float64) string {
 	return d.F("p.hours", round1(math.Max(h, 0.1)))
 }
 
-func (d *w) fitSection(r *model.Report, fit sizing.Fit, st sizing.Storage) {
+func (d *w) fitSection(r *model.Report, plan sizing.Plan) {
+	d.ensure(80)
 	d.section(5, d.T("p.sec.fit"))
+	for _, dir := range plan.Dirs {
+		if plan.Both() {
+			d.dirHead(dir)
+		}
+		d.fitDir(r, dir)
+	}
+	d.kvmdrLines(d.bothLine(r, plan))
+}
+
+func (d *w) fitDir(r *model.Report, dir sizing.Direction) {
+	fit := dir.Fit
 	switch fit.Mode {
 	case "cluster":
 		d.para(d.F("p.mode_cluster", siteSub(d, r, fit)), 9, body, cInk)
@@ -847,6 +890,8 @@ func (d *w) fitSection(r *model.Report, fit sizing.Fit, st sizing.Storage) {
 			names = append(names, n.Cluster+" / "+n.Name)
 		}
 		d.para(d.F("p.mode_nodes", strings.Join(names, ", ")), 9, body, cInk)
+	case "back":
+		d.para(d.F("p.mode_back", strings.Join(dir.FromSites, ", "), strings.Join(dir.ToSites, ", ")), 9, body, cInk)
 	default:
 		d.para(d.T("p.mode_none"), 9, body, cInk)
 		if fit.Req != nil {
@@ -880,6 +925,9 @@ func (d *w) fitSection(r *model.Report, fit sizing.Fit, st sizing.Storage) {
 		case "cpu":
 			need = fmt.Sprintf("%d vCPU", int(c.Need))
 			have = d.F("p.threads_n", int(c.Have))
+			if c.Status == sizing.Unknown {
+				have = d.T("fit.unknown")
+			}
 		case "storage_type":
 			need = d.T("p.storage_types")
 			have = d.T("p.found")
@@ -894,6 +942,9 @@ func (d *w) fitSection(r *model.Report, fit sizing.Fit, st sizing.Storage) {
 			}
 		case "networks":
 			need, have = strconv.Itoa(int(c.Need)), strconv.Itoa(int(c.Have))
+			if c.Status == sizing.Unknown {
+				have = d.T("fit.unknown")
+			}
 		}
 		rows = append(rows, []string{d.T("chk." + c.Key), need, have, d.T("fit." + c.Status)})
 		status = append(status, c.Status)
@@ -911,8 +962,10 @@ func (d *w) fitSection(r *model.Report, fit sizing.Fit, st sizing.Storage) {
 			d.para(d.F("p.cpu_note", c.Need/c.Have), 8.4, body, cInk)
 		case c.Key == "placement" && len(c.Missing) > 0:
 			d.para(d.F("p.unplaced", strings.Join(c.Missing, ", ")), 8.4, body, cInk)
-		case c.Key == "networks" && len(c.Missing) > 0:
+		case c.Key == "networks" && len(c.Missing) > 0 && c.Status != sizing.Unknown:
 			d.para(d.F("p.missing_nets", strings.Join(c.Missing, ", ")), 8.4, body, cInk)
+		case c.Key == "repository" && c.Status == sizing.Unknown && fit.Mode == "back":
+			d.para(d.F("p.repo_unknown_back", strings.Join(dir.ToSites, ", ")), 8.4, body, cMuted)
 		case c.Key == "repository" && c.Status == sizing.Unknown:
 			d.para(d.T("p.repo_unknown"), 8.4, body, cMuted)
 		}
@@ -925,7 +978,7 @@ func (d *w) fitSection(r *model.Report, fit sizing.Fit, st sizing.Storage) {
 	d.table([]col{{d.T("col.cluster"), 20, 'L'}, {d.T("col.node"), 20, 'L'}, {d.T("col.free_ram"), 14, 'R'}, {d.T("col.threads"), 10, 'R'}, {d.T("col.placed"), 12, 'R'}}, rows, tableOpts{})
 }
 
-func (d *w) answers(r *model.Report) {
+func (d *w) answers(r *model.Report, plan sizing.Plan) {
 	d.section(6, d.T("p.sec.answers"))
 	a := r.Answers
 	opt := func(prefix, v string) string {
@@ -976,11 +1029,12 @@ func (d *w) answers(r *model.Report) {
 		{d.T("q.repo_free"), num(a.RepoFreeTB, "TB")},
 		{d.T("q.notes"), nz(d, a.Notes)},
 	})
+	d.kvmdrLines(d.answerLines(r))
 }
 
 func (d *w) method(r *model.Report) {
 	d.section(7, d.T("p.sec.method"))
-	for _, k := range []string{"p.m_read", "p.m_history", "p.m_used", "p.m_units", "p.m_formula"} {
+	for _, k := range []string{"p.m_read", "p.m_history", "p.m_used", "p.m_agent", "p.m_units", "p.m_formula"} {
 		d.para(d.T(k), 8.8, body, cInk)
 		d.gap(1.2)
 	}
@@ -993,7 +1047,7 @@ func (d *w) method(r *model.Report) {
 		}
 	}
 	var rows [][]string
-	for _, f := range []string{"passthrough", "bind_mount", "ceph", "ct_storage", "no_history", "template"} {
+	for _, f := range []string{"self", "passthrough", "bind_mount", "ceph", "ct_storage", "virtio_missing", "ha_no_repl", "ha_local", "short_history", "no_history", "template"} {
 		if seen[f] {
 			rows = append(rows, []string{d.T("flag." + f), d.T("flagd." + f)})
 		}

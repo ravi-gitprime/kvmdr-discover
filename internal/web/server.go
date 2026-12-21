@@ -26,7 +26,8 @@ var files embed.FS
 // Config for the web server.
 type Config struct {
 	Version    string
-	AccessCode string // as shown on the console, any grouping
+	AccessCode string   // as shown on the console, any grouping
+	OwnMACs    []string // this container's MAC addresses, to leave its own guest unticked
 }
 
 // Server is the Discover web app.
@@ -164,11 +165,12 @@ func sameOrigin(r *http.Request) bool {
 const cookieName = "__Host-kd"
 
 type session struct {
-	csrf    string
-	lang    string
-	flash   string
-	created time.Time
-	seen    time.Time
+	csrf     string
+	lang     string
+	flash    string
+	flashErr string
+	created  time.Time
+	seen     time.Time
 }
 
 type sessions struct {

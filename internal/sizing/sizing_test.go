@@ -75,3 +75,42 @@ func TestSumAndFit(t *testing.T) {
 		t.Fatalf("requirements: %+v", none.Req)
 	}
 }
+
+// With a DR site guest protected, the plan has a second direction, sized and
+// checked against production, and the totals add both up.
+func TestPlanBothWays(t *testing.T) {
+	gib := uint64(1 << 30)
+	prod := model.Cluster{ID: "p", Label: "Prod", Role: model.RoleProduction,
+		Nodes:    []model.Node{{Name: "a", Online: true, Threads: 32, MemTotal: 256 * gib, MemUsed: 64 * gib, Bridges: []model.Bridge{{Name: "vmbr0"}}}},
+		Storages: []model.Storage{{Name: "thin", Type: "lvmthin", Nodes: []string{"a"}, Total: 4e12, Used: 1e12}},
+		Guests: []model.Guest{
+			{ID: "qemu/1", VMID: 1, Type: "qemu", Node: "a", VCPUs: 4, MemBytes: 16 * gib, UsedBytesEst: 100e9, WriteAvgBps: 1e6, Protect: true, Networks: []string{"vmbr0"}},
+		}}
+	dr := model.Cluster{ID: "d", Label: "DR", Role: model.RoleDR,
+		Nodes:    []model.Node{{Name: "x", Online: true, Threads: 16, MemTotal: 128 * gib, Bridges: []model.Bridge{{Name: "vmbr0"}}}},
+		Storages: []model.Storage{{Name: "thin", Type: "lvmthin", Nodes: []string{"x"}, Total: 4e12, Used: 1e12}},
+		Guests: []model.Guest{
+			{ID: "qemu/9", VMID: 9, Type: "qemu", Node: "x", VCPUs: 2, MemBytes: 8 * gib, UsedBytesEst: 50e9, WriteAvgBps: 2e6, Networks: []string{"vmbr0"}},
+		}}
+	r := &model.Report{Clusters: []model.Cluster{prod, dr}, DRTarget: model.DRTarget{Mode: "cluster"}, SizingBasis: "used"}
+	if p := MakePlan(r); p.Both() || len(p.Dirs) != 1 || p.Work.Guests != 1 {
+		t.Fatalf("one way: %+v", p)
+	}
+	r.Clusters[1].Guests[0].Protect = true
+	p := MakePlan(r)
+	if !p.Both() || p.Work.Guests != 2 {
+		t.Fatalf("both ways: %d directions, %d guests", len(p.Dirs), p.Work.Guests)
+	}
+	back := p.Dirs[1]
+	if back.From != model.RoleDR || back.Fit.Mode != "back" || back.Work.Guests != 1 || len(back.Fit.Nodes) != 1 || back.Fit.Nodes[0].Name != "a" {
+		t.Fatalf("back direction: %+v", back)
+	}
+	near(t, "data both ways", p.Store.Data, 150e9)
+	near(t, "total both ways", p.Store.Total, p.Dirs[0].Store.Total+back.Store.Total)
+	near(t, "busier direction", p.AvgMbps, back.Store.AvgMbps)
+	for _, c := range back.Fit.Checks {
+		if c.Key == "repository" && c.Status != Unknown {
+			t.Errorf("the repository at production was not asked about: %s", c.Status)
+		}
+	}
+}

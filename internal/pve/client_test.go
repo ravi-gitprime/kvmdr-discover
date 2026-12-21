@@ -19,7 +19,7 @@ func TestOnlyGET(t *testing.T) {
 		t.Fatal(err)
 	}
 	pin, _ := ParseFingerprint(info.SHA256)
-	c, err := New(ep, "root@pam!kvmdr", "5a1d3e2c-7b4f-4c1a-9e8d-0f6b2a3c4d5e", pin)
+	c, err := New(ep, "root@pam!discover", "5a1d3e2c-7b4f-4c1a-9e8d-0f6b2a3c4d5e", pin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestPinnedCertificate(t *testing.T) {
 	defer srv.Close()
 	ep := strings.TrimPrefix(srv.URL, "https://")
 	wrong := make([]byte, 32)
-	c, _ := New(ep, "root@pam!kvmdr", "5a1d3e2c-7b4f-4c1a-9e8d-0f6b2a3c4d5e", wrong)
+	c, _ := New(ep, "root@pam!discover", "5a1d3e2c-7b4f-4c1a-9e8d-0f6b2a3c4d5e", wrong)
 	err := c.Get(context.Background(), "/version", nil, nil)
 	var ne *NetError
 	if !errors.As(err, &ne) || ne.Kind != "cert_changed" {
@@ -65,7 +65,7 @@ func TestEndpointsAndTokens(t *testing.T) {
 			t.Errorf("%q accepted", bad)
 		}
 	}
-	if ValidToken("root@pam!kvmdr", "not-a-uuid") == nil || ValidToken("root!x", "5a1d3e2c-7b4f-4c1a-9e8d-0f6b2a3c4d5e") == nil {
+	if ValidToken("root@pam!discover", "not-a-uuid") == nil || ValidToken("root!x", "5a1d3e2c-7b4f-4c1a-9e8d-0f6b2a3c4d5e") == nil {
 		t.Fatal("bad tokens accepted")
 	}
 	fp := "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"

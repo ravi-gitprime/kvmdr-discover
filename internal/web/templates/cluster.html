@@ -8,11 +8,34 @@
 </section>
 {{else if eq .D.Status "done"}}
 <section class="card ok"><p><strong>{{.T "prog.done"}}</strong> {{.D.Summary}}</p>
- <div class="actions"><a class="button primary" href="/guests">{{.T "nav.guests"}}</a></div></section>
+ <div class="actions">{{if eq .D.RoleKey "dr"}}<a class="button primary" href="/report">{{.T "nav.report"}}</a>{{else}}<a class="button primary" href="/guests">{{.T "nav.guests"}}</a>{{end}}</div></section>
 {{else}}
 <section class="card bad"><p>{{.D.Err}}</p></section>
 {{end}}
 {{if .D.Privs}}<p class="warn">{{.F "prog.privs" (join .D.Privs ", ")}}</p>{{end}}
+{{if .D.NodeList}}
+<section class="card found">
+ <h2>{{.T "cl.found"}}</h2>
+ <h3>{{.T "p.nodes"}}</h3>
+ <div class="scroll"><table class="list">
+  <thead><tr><th>{{.T "col.node"}}</th><th>{{.T "col.cpu"}}</th><th class="num">{{.T "col.threads"}}</th><th class="num">{{.T "col.ram"}}</th><th class="num">{{.T "col.ram_used"}}</th><th>{{.T "cl.bridges"}}</th></tr></thead>
+  <tbody>{{range .D.NodeList}}<tr><td>{{.Name}}{{if not .Online}} ({{$.T "cl.offline"}}){{end}}</td><td>{{.CPU}}</td><td class="num">{{if .Threads}}{{.Threads}}{{end}}</td><td class="num">{{gib .Mem}}</td><td class="num">{{gib .MemUsed}}</td><td>{{.Bridges}}</td></tr>
+  {{end}}</tbody>
+ </table></div>
+ <h3>{{.T "p.storages"}}</h3>
+ <div class="scroll"><table class="list">
+  <thead><tr><th>{{.T "col.storage"}}</th><th>{{.T "col.stype"}}</th><th>{{.T "col.shared"}}</th><th class="num">{{.T "col.nodes"}}</th><th class="num">{{.T "col.capacity"}}</th><th class="num">{{.T "col.space_used"}}</th></tr></thead>
+  <tbody>{{range .D.StorageList}}<tr><td>{{.Name}}</td><td>{{.Type}}</td><td>{{if .Shared}}{{$.T "yes"}}{{else}}{{$.T "no"}}{{end}}</td><td class="num">{{.Nodes}}</td><td class="num">{{bytes .Total}}</td><td class="num">{{bytes .Used}}</td></tr>
+  {{end}}</tbody>
+ </table></div>
+ <h3>{{.T "col.guests"}}</h3>
+ {{if .D.GuestList}}<div class="scroll"><table class="list">
+  <thead><tr><th class="num">{{.T "col.id"}}</th><th>{{.T "col.name"}}</th><th>{{.T "col.type"}}</th><th>{{.T "col.node"}}</th><th>{{.T "col.state"}}</th><th class="num">{{.T "col.vcpu"}}</th><th class="num">{{.T "col.ram"}}</th><th class="num">{{.T "col.size"}}</th></tr></thead>
+  <tbody>{{range .D.GuestList}}<tr><td class="num">{{.VMID}}</td><td>{{.Name}}</td><td>{{.Type}}</td><td>{{.Node}}</td><td>{{.State}}</td><td class="num">{{.VCPUs}}</td><td class="num">{{gib .Mem}}</td><td class="num">{{bytes .Size}}</td></tr>
+  {{end}}</tbody>
+ </table></div>{{if .D.MoreGuests}}<p class="hint">+ {{.D.MoreGuests}}</p>{{end}}{{else}}<p class="empty">{{.T "p.none_found"}}</p>{{end}}
+</section>
+{{end}}
 {{if .D.Warnings}}<section class="card"><h2>{{.T "prog.notes"}}</h2><ul class="notes">{{range .D.Warnings}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
 {{if ne .D.Status "reading"}}
 <section class="card">

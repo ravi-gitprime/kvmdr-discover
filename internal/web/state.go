@@ -109,7 +109,9 @@ func (s *State) applyChoices(c *cluster) {
 			g.Protect, g.Tier, g.Group = ch.Protect, ch.Tier, ch.Group
 			continue
 		}
-		g.Protect = !g.Template && c.Role == model.RoleProduction
+		// The DR site's own guests start unticked: ticking one protects it back to
+		// production. Discover's own container starts unticked too.
+		g.Protect = !g.Template && c.Role == model.RoleProduction && !hasFlag(g, "self")
 		if g.Tier == 0 {
 			g.Tier = 2
 		}
@@ -182,7 +184,7 @@ func (s *State) todo() []string {
 	}
 	protected := false
 	for _, c := range s.clusters {
-		if c.Status != stDone || c.Data == nil || c.Role != model.RoleProduction {
+		if c.Status != stDone || c.Data == nil {
 			continue
 		}
 		for _, g := range c.Data.Guests {
@@ -243,4 +245,13 @@ func (s *State) wipe() {
 	n := newState()
 	s.clusters, s.pending, s.answers, s.target, s.basis, s.repLang, s.anon, s.choices =
 		nil, n.pending, n.answers, n.target, n.basis, "", false, n.choices
+}
+
+func hasFlag(g *model.Guest, f string) bool {
+	for _, x := range g.Flags {
+		if x == f {
+			return true
+		}
+	}
+	return false
 }

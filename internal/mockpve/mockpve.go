@@ -26,6 +26,8 @@ type Env struct {
 	HA        []map[string]any
 	Ceph      bool
 	ExtraPriv bool // give the token a right beyond Audit
+	NoRights  bool // a token with no role at all: it signs in and sees nothing
+	HARules   []map[string]any
 	TokenID   string
 	Secret    string
 	Step      int // rrd step in seconds: 1800 for PVE 9, 43200 for PVE 8
@@ -70,6 +72,16 @@ type Guest struct {
 	RootUsed uint64  // containers: used bytes of the root volume
 	Pool     string
 	HA       string
+	HAGroup  string // Proxmox VE 8 HA group
+
+	Created int64   // creation time written to the config; 0 leaves meta out
+	OldBps  float64 // write rate of an earlier guest with the same ID, before Created
+	Agent   string  // VMs: "" no agent, "up" answering, "down" enabled but not running
+	OSType  string  // VMs: defaults to l26
+	Bus     string  // VMs: scsi (VirtIO SCSI, the default), virtio, sata, ide or lsi
+	NIC     string  // VMs: network card model, virtio by default
+	FSUsed  uint64  // bytes used inside the guest, as its agent reports
+	MAC     string  // first network card's MAC, to test finding Discover itself
 }
 
 const GiB = 1 << 30
@@ -86,7 +98,7 @@ type Server struct {
 // Start serves env on a local TLS port.
 func Start(env Env) *Server {
 	if env.TokenID == "" {
-		env.TokenID = "root@pam!kvmdr"
+		env.TokenID = "root@pam!discover"
 	}
 	if env.Secret == "" {
 		env.Secret = "5a1d3e2c-7b4f-4c1a-9e8d-0f6b2a3c4d5e"
@@ -124,8 +136,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	data, status := s.route(p, r)
 	w.Header().Set("Content-Type", "application/json;charset=UTF-8")
 	if status != 0 {
+		msg := http.StatusText(status)
+		if m, ok := data.(string); ok && m != "" {
+			msg = m // Proxmox puts its reason in the message
+		}
 		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]any{"data": nil, "message": http.StatusText(status)})
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": nil, "message": msg})
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
@@ -138,11 +154,19 @@ func (s *Server) route(p string, r *http.Request) (any, int) {
 	case p == "/version":
 		return map[string]any{"version": e.Version, "release": e.Version[:3], "repoid": "abcdef12"}, 0
 	case p == "/access/permissions":
+		if e.NoRights {
+			return map[string]any{}, 0
+		}
 		privs := map[string]int{"Sys.Audit": 1, "VM.Audit": 1, "Datastore.Audit": 1, "Pool.Audit": 1, "SDN.Audit": 1, "Mapping.Audit": 1}
+		if !strings.HasPrefix(e.Version, "8.") {
+			privs["VM.GuestAgent.Audit"] = 1
+		}
 		if e.ExtraPriv {
 			privs["VM.PowerMgmt"] = 1
 		}
 		return map[string]any{"/": privs}, 0
+	case e.NoRights && p != "/version" && p != "/cluster/resources" && p != "/storage" && !strings.HasPrefix(p, "/nodes"):
+		return "Permission check failed (/, Sys.Audit)", http.StatusForbidden
 	case p == "/cluster/status":
 		var out []map[string]any
 		if e.Cluster != "" {
@@ -170,6 +194,21 @@ func (s *Server) route(p string, r *http.Request) (any, int) {
 		return orEmpty(e.Repl), 0
 	case p == "/cluster/ha/resources":
 		return orEmpty(e.HA), 0
+	case p == "/cluster/ha/rules":
+		if strings.HasPrefix(e.Version, "8.") {
+			return nil, http.StatusNotImplemented
+		}
+		return orEmpty(e.HARules), 0
+	case p == "/cluster/ha/groups":
+		var out []map[string]any
+		seen := map[string]bool{}
+		for _, g := range e.Guests {
+			if g.HAGroup != "" && !seen[g.HAGroup] {
+				seen[g.HAGroup] = true
+				out = append(out, map[string]any{"group": g.HAGroup, "nodes": g.Node + ":2", "restricted": 0, "type": "group"})
+			}
+		}
+		return orEmpty(out), 0
 	case p == "/cluster/ceph/status":
 		if !e.Ceph {
 			return nil, http.StatusInternalServerError // what a node without Ceph answers
@@ -217,6 +256,13 @@ func (s *Server) route(p string, r *http.Request) (any, int) {
 			case "rrddata":
 				return s.rrd(g, r.URL.Query().Get("cf")), 0
 			}
+		case len(parts) == 6 && parts[2] == "qemu" && parts[4] == "agent":
+			id, _ := strconv.Atoi(parts[3])
+			g := s.guest("qemu", id)
+			if g == nil || g.Node != node.Name {
+				return nil, http.StatusInternalServerError
+			}
+			return s.agent(g, parts[5])
 		}
 	}
 	return nil, http.StatusNotImplemented
@@ -333,17 +379,43 @@ func (s *Server) config(g *Guest) map[string]any {
 	if g.Template {
 		c["template"] = 1
 	}
+	if g.Created > 0 {
+		c["meta"] = fmt.Sprintf("creation-qemu=9.2.0,ctime=%d", g.Created)
+	}
 	if g.Type == "qemu" {
 		c["ostype"] = "l26"
-		c["boot"] = "order=scsi0;net0"
-		c["scsihw"] = "virtio-scsi-single"
+		if g.OSType != "" {
+			c["ostype"] = g.OSType
+		}
+		if g.Agent != "" {
+			c["agent"] = "1"
+		}
+		bus, hw := "scsi", "virtio-scsi-single"
+		switch g.Bus {
+		case "virtio", "sata", "ide":
+			bus, hw = g.Bus, ""
+		case "lsi":
+			hw = "lsi"
+		}
+		if hw != "" {
+			c["scsihw"] = hw
+		}
+		c["boot"] = "order=" + bus + "0;net0"
 		c["ide2"] = "none,media=cdrom"
+		if bus == "ide" {
+			c["ide3"] = "none,media=cdrom"
+			delete(c, "ide2")
+		}
 		for i, d := range g.Disks {
-			c[fmt.Sprintf("scsi%d", i)] = d
+			c[fmt.Sprintf("%s%d", bus, i)] = d
+		}
+		model := g.NIC
+		if model == "" {
+			model = "virtio"
 		}
 		for i, n := range g.Nets {
 			br, tag, _ := strings.Cut(n, ".")
-			v := fmt.Sprintf("virtio=BC:24:11:00:%02X:%02X,bridge=%s,firewall=1", g.VMID%256, i, br)
+			v := fmt.Sprintf("%s=%s,bridge=%s,firewall=1", model, s.mac(g, i), br)
 			if tag != "" {
 				v += ",tag=" + tag
 			}
@@ -362,7 +434,7 @@ func (s *Server) config(g *Guest) map[string]any {
 		}
 		for i, n := range g.Nets {
 			br, tag, _ := strings.Cut(n, ".")
-			v := fmt.Sprintf("name=eth%d,bridge=%s,hwaddr=BC:24:11:01:%02X:%02X,ip=dhcp,type=veth", i, br, g.VMID%256, i)
+			v := fmt.Sprintf("name=eth%d,bridge=%s,hwaddr=%s,ip=dhcp,type=veth", i, br, s.mac(g, i))
 			if tag != "" {
 				v += ",tag=" + tag
 			}
@@ -386,6 +458,17 @@ func (s *Server) rrd(g *Guest, cf string) []map[string]any {
 	for i := 0; i < n; i++ {
 		t := end - int64((n-1-i)*step)
 		p := map[string]any{"time": t, "maxcpu": g.Cores, "maxmem": g.Mem}
+		if g.Created > 0 && t < g.Created {
+			if g.OldBps > 0 { // the graphs of a deleted guest that had this ID
+				v := g.OldBps
+				if cf == "MAX" {
+					v *= 2
+				}
+				p["diskwrite"] = v
+			}
+			out = append(out, p)
+			continue
+		}
 		if g.Running && !g.Template {
 			hour := float64((t % 86400) / 3600)
 			rhythm := 0.55 + 0.9*math.Exp(-math.Pow(hour-2, 2)/6) + 0.25*math.Sin(hour/24*2*math.Pi)
@@ -400,4 +483,56 @@ func (s *Server) rrd(g *Guest, cf string) []map[string]any {
 		out = append(out, p)
 	}
 	return out
+}
+
+// MAC is the address of a guest's network card i.
+func (s *Server) mac(g *Guest, i int) string {
+	if i == 0 && g.MAC != "" {
+		return g.MAC
+	}
+	kind := 0
+	if g.Type == "lxc" {
+		kind = 1
+	}
+	return fmt.Sprintf("BC:24:11:%02X:%02X:%02X", kind, g.VMID%256, i)
+}
+
+// agent answers the read only guest agent commands the way Proxmox VE 9 does.
+func (s *Server) agent(g *Guest, cmd string) (any, int) {
+	if strings.HasPrefix(s.env.Version, "8.") {
+		return fmt.Sprintf("Permission check failed (/vms/%d, VM.Monitor)", g.VMID), http.StatusForbidden
+	}
+	switch {
+	case g.Agent == "":
+		return "No QEMU guest agent configured", http.StatusInternalServerError
+	case !g.Running:
+		return fmt.Sprintf("VM %d is not running", g.VMID), http.StatusInternalServerError
+	case g.Agent == "down":
+		return "QEMU guest agent is not running", http.StatusInternalServerError
+	}
+	win := strings.HasPrefix(g.OSType, "w")
+	switch cmd {
+	case "info":
+		return map[string]any{"result": map[string]any{"version": "9.2.0", "supported_commands": []any{}}}, 0
+	case "get-osinfo":
+		if win {
+			return map[string]any{"result": map[string]any{"id": "mswindows", "name": "Microsoft Windows", "pretty-name": "Windows Server 2022 Standard", "version": "Microsoft Windows Server 2022", "kernel-release": "20348"}}, 0
+		}
+		return map[string]any{"result": map[string]any{"id": "debian", "name": "Debian GNU/Linux", "pretty-name": "Debian GNU/Linux 13 (trixie)", "version": "13 (trixie)", "kernel-release": "6.12.0"}}, 0
+	case "get-fsinfo":
+		used := g.FSUsed
+		total := sizeOf(g.Disks[0])
+		return map[string]any{"result": []any{
+			map[string]any{"name": "sda1", "mountpoint": "/", "type": "ext4", "used-bytes": used, "total-bytes": total, "disk": []any{map[string]any{"bus-type": "scsi"}}},
+			map[string]any{"name": "tmpfs", "mountpoint": "/run", "type": "tmpfs", "used-bytes": 1 << 20, "total-bytes": 1 << 28, "disk": []any{}},
+		}}, 0
+	case "network-get-interfaces":
+		var out []any
+		for i := range g.Nets {
+			out = append(out, map[string]any{"name": fmt.Sprintf("Ethernet %d", i), "hardware-address": strings.ToLower(s.mac(g, i)),
+				"ip-addresses": []any{map[string]any{"ip-address": fmt.Sprintf("10.10.%d.%d", i, g.VMID%250), "ip-address-type": "ipv4", "prefix": 24}}})
+		}
+		return map[string]any{"result": out}, 0
+	}
+	return nil, http.StatusNotImplemented
 }

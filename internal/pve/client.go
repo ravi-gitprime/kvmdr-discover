@@ -273,10 +273,22 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("%s: HTTP %d", e.Path, e.Status)
 }
 
-// IsForbidden reports whether err means the token lacks a right.
+// IsForbidden reports whether err means the token was refused or lacks a right.
 func IsForbidden(err error) bool {
 	var ae *APIError
 	return errors.As(err, &ae) && (ae.Status == 401 || ae.Status == 403)
+}
+
+// IsUnauthorized reports a 401: Proxmox did not accept the token ID and secret.
+func IsUnauthorized(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status == 401
+}
+
+// IsDenied reports a 403: the token signed in but lacks a right.
+func IsDenied(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status == 403
 }
 
 // Get reads path (relative to /api2/json) into out, which receives the "data" member.

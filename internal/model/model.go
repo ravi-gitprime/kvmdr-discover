@@ -30,6 +30,7 @@ type Cluster struct {
 	Name        string       `json:"name"` // Proxmox cluster name, or the node name for a standalone host
 	Version     string       `json:"version"`
 	Quorate     *bool        `json:"quorate,omitempty"`
+	Standalone  bool         `json:"standalone,omitempty"` // a single host with no cluster set up
 	CollectedAt time.Time    `json:"collected_at"`
 	Nodes       []Node       `json:"nodes"`
 	Storages    []Storage    `json:"storages"`
@@ -37,6 +38,7 @@ type Cluster struct {
 	BackupJobs  []BackupJob  `json:"backup_jobs"`
 	Replication []ReplJob    `json:"replication_jobs"`
 	HA          []HAResource `json:"ha_resources"`
+	HARules     []HARule     `json:"ha_rules,omitempty"`
 	Ceph        *Ceph        `json:"ceph,omitempty"`
 	// WritePeakSeries is the sum of every guest's 30 minute peak write rate, per bucket
 	// (bytes per second), used for the cluster wide peak.
@@ -94,10 +96,21 @@ type Guest struct {
 	MemBytes uint64   `json:"mem_bytes"`
 	Volumes  []Volume `json:"volumes"`
 	Networks []string `json:"networks,omitempty"` // bridge or bridge.vlan
+	NICs     []NIC    `json:"nics,omitempty"`
 	HAState  string   `json:"ha_state,omitempty"`
+	HARules  []string `json:"ha_rules,omitempty"` // HA rules (Proxmox VE 9) or HA group (VE 8) naming this guest
+	Created  int64    `json:"created,omitempty"`  // creation time from the config, Unix seconds
+
+	// VMs only.
+	BootBus string `json:"boot_bus,omitempty"` // virtio, vscsi, scsi, sata or ide
+	Agent   string `json:"agent,omitempty"`    // installed, not_answering, not_enabled, stopped, not_checked
+	OSName  string `json:"os_name,omitempty"`  // as the guest agent reports it
+	Windows bool   `json:"windows,omitempty"`
+	VirtIO  string `json:"virtio,omitempty"` // Windows VMs: yes, missing or unknown
 
 	ProvisionedBytes uint64  `json:"provisioned_bytes"`
 	UsedBytesEst     uint64  `json:"used_bytes_est"`
+	UsedSource       string  `json:"used_source,omitempty"` // container, guest, thick or estimate
 	WriteAvgBps      float64 `json:"write_avg_bps"`
 	WritePeakBps     float64 `json:"write_peak_bps"`
 	HistoryDays      float64 `json:"history_days"`
@@ -112,6 +125,19 @@ type Guest struct {
 
 // DailyWriteBytes is the average bytes written per day over the history read.
 func (g Guest) DailyWriteBytes() float64 { return g.WriteAvgBps * 86400 }
+
+// UsedIsEstimate is true when the used figure is worked out from how full the storage is.
+func (g Guest) UsedIsEstimate() bool { return g.UsedSource == "" || g.UsedSource == "estimate" }
+
+// NIC is one network card. The MAC address stays out of the attached data.
+type NIC struct {
+	Key     string `json:"key"`             // net0
+	Model   string `json:"model,omitempty"` // virtio, e1000, rtl8139, vmxnet3; veth for containers
+	MAC     string `json:"-"`
+	Bridge  string `json:"bridge"`
+	VLAN    string `json:"vlan,omitempty"`
+	Address bool   `json:"has_address,omitempty"` // the guest agent reports an address on it
+}
 
 type Volume struct {
 	Key         string `json:"key"` // scsi0, virtio1, rootfs, mp0
@@ -142,6 +168,16 @@ type HAResource struct {
 	SID   string `json:"sid"`
 	State string `json:"state"`
 	Group string `json:"group,omitempty"`
+}
+
+// HARule is an HA rule (Proxmox VE 9) or an HA group (Proxmox VE 8, kind "group").
+type HARule struct {
+	ID        string   `json:"id"`
+	Kind      string   `json:"kind"` // node-affinity, resource-affinity or group
+	Resources []string `json:"resources,omitempty"`
+	Nodes     []string `json:"nodes,omitempty"`
+	Strict    bool     `json:"strict,omitempty"`
+	Disabled  bool     `json:"disabled,omitempty"`
 }
 
 type Ceph struct {

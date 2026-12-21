@@ -38,7 +38,7 @@
 
  <h2>{{.T "q.rules"}}</h2>
  <fieldset><legend>{{.T "q.compliance"}}</legend>
-  <div class="checks">{{range .D.Compliance}}<label class="check"><input type="checkbox" name="compliance" value="{{.}}"{{if has $.D.A.Compliance .}} checked{{end}}>{{.}}</label>{{end}}</div>
+  <div class="checks" id="rules"><label class="check all"><input type="checkbox" name="compliance_all" value="1" id="rulesAll"{{if .D.AllRules}} checked{{end}}>{{.T "q.select_all"}}</label>{{range .D.Compliance}}<label class="check"><input type="checkbox" name="compliance" value="{{.}}"{{if has $.D.A.Compliance .}} checked{{end}}>{{.}}</label>{{end}}</div>
   <label>{{.T "q.other"}}<input name="compliance_other" value="{{.D.OtherRules}}" maxlength="200"></label>
  </fieldset>
 

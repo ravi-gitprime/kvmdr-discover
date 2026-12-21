@@ -96,7 +96,7 @@ func serve(httpsAddr, httpAddr, consoleFile string, uid, gid int) error {
 		}
 	}
 
-	app := web.New(web.Config{Version: version, AccessCode: code})
+	app := web.New(web.Config{Version: version, AccessCode: code, OwnMACs: ownMACs()})
 	srv := &http.Server{
 		Handler:           app.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -231,4 +231,21 @@ func getty() int {
 		return 1
 	}
 	return 0
+}
+
+// ownMACs are the MAC addresses of this container, so Discover can find itself
+// among the guests it reads and leave itself unticked.
+func ownMACs() []string {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, i := range ifs {
+		if i.Flags&net.FlagLoopback != 0 || len(i.HardwareAddr) == 0 {
+			continue
+		}
+		out = append(out, strings.ToLower(i.HardwareAddr.String()))
+	}
+	return out
 }
