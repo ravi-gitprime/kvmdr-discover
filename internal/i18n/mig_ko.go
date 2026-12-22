@@ -1,10 +1,17 @@
 package i18n
 
 var migKO = map[string]string{
-	"m.tagline":       "VMware에서 Proxmox로 이전하기 위한 준비 점검과 사이징",
-	"m.console.fw_vc": "이 컨테이너에서 vCenter로: TCP 443",
-	"m.console.note":  "이 컨테이너는 읽기 전용 계정으로 vCenter와 Proxmox를 읽기만 합니다.",
-	"nav.vms":         "VM",
+	"m.tagline":         "VMware에서 Proxmox로 이전하기 위한 준비 점검과 사이징",
+	"m.console.fw_vc":   "이 컨테이너에서 vCenter로: TCP 443",
+	"m.console.note":    "이 컨테이너는 읽기 전용 계정으로 vCenter와 Proxmox를 읽기만 합니다.",
+	"nav.vms":           "VM",
+	"mx.legal.readonly": "KVMDR Discover for Migrator는 읽기 전용입니다. 읽기 전용 계정으로 vCenter와 Proxmox를 읽으며 아무것도 바꾸지 않습니다.",
+	"mx.add.title":      "대상 Proxmox 클러스터 추가",
+	"mx.terms.heading":  "KVMDR Discover for Migrator 이용 약관",
+	"mx.terms.1":        "Discover for Migrator는 이전을 계획하기 위해 vCenter와 Proxmox VE 클러스터에서 정보를 모읍니다. 아무것도 바꾸지 않습니다.",
+	"mx.terms.2h":       "계정.",
+	"mx.terms.2":        "무엇을 읽을지는 고객이 정하고, 읽기 전용 vCenter 사용자와 Proxmox 토큰도 고객이 만듭니다. 작업을 마치면 삭제하세요.",
+	"mx.terms.4":        "보고서는 vCenter와 Proxmox가 알려 주는 내용과 고객의 설정을 바탕으로 한 추정치입니다. 이전 시간, 중단 시간, 결과를 보장하지 않습니다.",
 
 	"m.ov.title":       "VMware에서 Proxmox로 이전 계획",
 	"m.ov.intro":       "Discover for Migrator는 읽기 전용 계정으로 vCenter와 대상 Proxmox 클러스터를 읽고, 각 VM의 이전 방법을 판정하여 KVMDR Migrator용 준비 점검 보고서를 만듭니다.",

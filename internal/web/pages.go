@@ -46,12 +46,21 @@ type langOpt struct {
 	On         bool
 }
 
-func (p page) T(k string) string           { return i18n.T(p.Lang, k) }
-func (p page) F(k string, a ...any) string { return i18n.F(p.Lang, k, a...) }
+// T and F use the Discover for Migrator wording of a shared key (mx.<key>)
+// where there is one, so pages such as sign in and terms read right.
+func (p page) T(k string) string           { return i18n.T(p.Lang, p.key(k)) }
+func (p page) F(k string, a ...any) string { return i18n.F(p.Lang, p.key(k), a...) }
+
+func (p page) key(k string) string {
+	if p.Mig && i18n.Has("mx."+k) {
+		return "mx." + k
+	}
+	return k
+}
 
 func (s *Server) newPage(lang, nav, titleKey string) page {
 	p := page{Lang: i18n.Norm(lang), Nav: nav, Version: s.cfg.Version, Mig: s.mig()}
-	p.Title = i18n.T(p.Lang, titleKey)
+	p.Title = p.T(titleKey)
 	for _, l := range i18n.Langs {
 		p.Langs = append(p.Langs, langOpt{Code: l, Name: i18n.LangName[l], On: l == p.Lang})
 	}

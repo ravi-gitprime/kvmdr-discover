@@ -7,7 +7,7 @@
  <div class="progress"><span></span></div>
 </section>
 {{else if eq .D.Status "done"}}
-<section class="card ok"><p><strong>{{.T "prog.done"}}</strong> {{.F "m.vc.summary" .D.Hosts .D.VMs (len .D.Datastores)}}</p>
+<section class="card ok"><p><strong>{{.T "prog.done"}}</strong> {{.F "m.vc.summary" .D.NHosts .D.NVMs (len .D.Datastores)}}</p>
  <div class="actions"><a class="button primary" href="/vms">{{.T "nav.vms"}}</a></div></section>
 {{else}}
 <section class="card bad"><p>{{.D.Err}}</p></section>

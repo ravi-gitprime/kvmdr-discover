@@ -56,6 +56,12 @@ func TestMigratorFlow(t *testing.T) {
 	defer dr.Close()
 
 	x := newMigTC(t)
+	for _, pg := range []string{"/login", "/terms"} {
+		_, body := x.get(pg)
+		if strings.Contains(body, "DR sizing") || !strings.Contains(body, "vCenter") {
+			t.Fatalf("%s uses the DR wording", pg)
+		}
+	}
 	x.login()
 	tok := x.csrf()
 
@@ -99,6 +105,9 @@ func TestMigratorFlow(t *testing.T) {
 	}
 	x.waitDone(src)
 	_, page = x.get(src)
+	if !strings.Contains(page, "7 hosts, 9 virtual machines and 2 datastores read.") || strings.Contains(page, "%!") {
+		t.Fatal("vCenter summary line is wrong")
+	}
 	for _, want := range []string{"sql01", "vsanDatastore", "DC0_C0_H0", "Blocked", "Warm"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("vCenter page lacks %q", want)

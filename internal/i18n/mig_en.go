@@ -14,10 +14,17 @@ func merge(dst, src map[string]string) {
 }
 
 var migEN = map[string]string{
-	"m.tagline":       "Readiness and sizing for VMware to Proxmox migration",
-	"m.console.fw_vc": "This container to vCenter: TCP 443",
-	"m.console.note":  "This container only reads vCenter and Proxmox through read only accounts.",
-	"nav.vms":         "VMs",
+	"m.tagline":         "Readiness and sizing for VMware to Proxmox migration",
+	"m.console.fw_vc":   "This container to vCenter: TCP 443",
+	"m.console.note":    "This container only reads vCenter and Proxmox through read only accounts.",
+	"nav.vms":           "VMs",
+	"mx.legal.readonly": "KVMDR Discover for Migrator is read only. It reads vCenter and Proxmox through read only accounts and changes nothing in them.",
+	"mx.add.title":      "Add the target Proxmox cluster",
+	"mx.terms.heading":  "KVMDR Discover for Migrator terms of use",
+	"mx.terms.1":        "Discover for Migrator gathers information from your vCenter and your Proxmox VE clusters to plan a migration. It changes nothing in them.",
+	"mx.terms.2h":       "Your accounts.",
+	"mx.terms.2":        "You choose what it reads and create its read only vCenter user and Proxmox token. Remove them when you finish.",
+	"mx.terms.4":        "The report is an estimate, based on what vCenter and Proxmox report and your settings. It does not guarantee migration times, downtime or results.",
 
 	"m.ov.title":       "Plan a VMware to Proxmox migration",
 	"m.ov.intro":       "Discover for Migrator reads your vCenter and the target Proxmox cluster through read only accounts, works out how each VM can move, and makes a readiness report for KVMDR Migrator.",

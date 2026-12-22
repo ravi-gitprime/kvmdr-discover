@@ -39,6 +39,9 @@ func T(lang, key string) string {
 // F is T with fmt.Sprintf arguments.
 func F(lang, key string, a ...any) string { return fmt.Sprintf(T(lang, key), a...) }
 
+// Has reports whether key is in the English table.
+func Has(key string) bool { _, ok := en[key]; return ok }
+
 // Keys lists every English key (used by tests to check the other languages).
 func Keys() []string {
 	out := make([]string, 0, len(en))

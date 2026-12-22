@@ -140,6 +140,17 @@ func shape(m *simulator.Model) error {
 		vm.Config.Name = vm.Name
 	}
 	// Add a vSAN datastore object by cloning the first one's record.
+	// the first cluster runs vSAN, as a cluster holding vSAN VMs would
+	var cls []*simulator.ClusterComputeResource
+	for _, e := range reg.All("ClusterComputeResource") {
+		cls = append(cls, e.(*simulator.ClusterComputeResource))
+	}
+	sort.Slice(cls, func(i, j int) bool { return cls[i].Name < cls[j].Name })
+	if len(cls) > 0 {
+		if ce, ok := cls[0].ConfigurationEx.(*types.ClusterConfigInfoEx); ok {
+			ce.VsanConfigInfo = &types.VsanClusterConfigInfo{Enabled: types.NewBool(true)}
+		}
+	}
 	vs := *vmfs
 	vs.Self = types.ManagedObjectReference{Type: "Datastore", Value: "datastore-vsan"}
 	vs.Name = vsanName

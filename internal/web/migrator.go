@@ -325,6 +325,7 @@ type vcData struct {
 	srcRow
 	Endpoint, User, Err string
 	Name, Build         string
+	NHosts, NVMs        int
 	Hosts               []model.ESXHost
 	Datastores          []model.Datastore
 	Clusters            []model.VCluster
@@ -350,6 +351,7 @@ func (s *Server) vcPage(w http.ResponseWriter, r *http.Request, cs ctxSession) {
 		v := c.Data
 		d.Version, d.Name, d.Build, d.Hosts, d.Datastores, d.Clusters = v.Version, v.Name, v.Build, v.Hosts, v.Datastores, v.Clusters
 		d.srcRow.Hosts, d.srcRow.VMs = len(v.Hosts), len(v.VMs)
+		d.NHosts, d.NVMs = len(v.Hosts), len(v.VMs)
 		local := vmware.LocalDatastores(v)
 		for i, vm := range v.VMs {
 			if i >= 200 {
