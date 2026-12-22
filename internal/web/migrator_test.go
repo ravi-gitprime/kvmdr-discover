@@ -134,7 +134,7 @@ func TestMigratorFlow(t *testing.T) {
 		t.Fatal("vms page lacks settings")
 	}
 	row := func(page, name string) string {
-		for _, r := range strings.Split(page, `<tr class="guest"`) {
+		for _, r := range strings.Split(page, `<tr class="guest`) {
 			if end := strings.Index(r, "</tr>"); end > 0 && strings.Contains(r[:end], "<td>"+name+"</td>") {
 				return r[:end]
 			}

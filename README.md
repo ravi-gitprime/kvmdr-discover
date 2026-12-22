@@ -46,8 +46,8 @@ CPU, placement, storage, networks). The report is in English, Japanese or Korean
 the plan and the VM list are attached inside the PDF as `migrator-plan.json` and
 `migrator-vms.csv`, and can be downloaded on their own.
 
-Install it as above, with `ghcr.io/ravi-gitprime/kvmdr-discover-migrator:1.0.1-beta`
-or the `kvmdr-discover-migrator-1.0.1-beta` files on the release page.
+Install it as above, with `ghcr.io/ravi-gitprime/kvmdr-discover-migrator:1.0.2-beta`
+or the `kvmdr-discover-migrator-1.0.2-beta` files on the release page.
 
 **Firewall:** your browser to the container, TCP 8442; the container to vCenter,
 TCP 443; the container to each Proxmox node, TCP 8006.

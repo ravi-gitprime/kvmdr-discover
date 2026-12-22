@@ -176,3 +176,8 @@ table.guests tr.site th { text-align: left; background: var(--soft, #f5f4f2); co
 .m-warm { color: var(--good); font-weight: 600; }
 .m-cold { font-weight: 600; }
 .m-blocked { color: var(--acc2); font-weight: 600; }
+.vmlist td.mnotes { white-space: normal; font-size: 12.5px; color: var(--muted); padding-top: 0; }
+.vmlist td.mnotes p { margin: 0 0 3px; }
+.vmlist td.mnotes p.blk { color: var(--acc2); font-weight: 600; }
+.vmlist tr.hasnotes td { border-bottom: 0; }
+.vmlist tr.vmnotes td { border-top: 0; }

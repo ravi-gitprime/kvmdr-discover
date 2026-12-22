@@ -452,7 +452,8 @@ type vmRow struct {
 	Mem, Prov, Copy                               float64
 	Include, CBT, VSAN                            bool
 	Thin, Thick                                   int
-	Issues                                        []string
+	Issues                                        []string // blockers then notes
+	Blockers, Notes                               []string
 	Search                                        string
 }
 
@@ -472,11 +473,12 @@ func newVMRow(lang, srcID string, vm model.VM, inc bool) vmRow {
 		}
 	}
 	for _, b := range vm.Plan.Blockers {
-		row.Issues = append(row.Issues, i18n.T(lang, "m."+b))
+		row.Blockers = append(row.Blockers, i18n.T(lang, "m."+b))
 	}
 	for _, n := range vm.Plan.Notes {
-		row.Issues = append(row.Issues, i18n.T(lang, "m."+n))
+		row.Notes = append(row.Notes, i18n.T(lang, "m."+n))
 	}
+	row.Issues = append(append([]string(nil), row.Blockers...), row.Notes...)
 	row.Search = strings.ToLower(strings.Join([]string{vm.Name, vm.GuestName, vm.Cluster, vm.Host, row.Method}, " "))
 	return row
 }

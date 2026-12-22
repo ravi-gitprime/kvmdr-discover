@@ -39,6 +39,8 @@
     document.getElementById("filter").addEventListener("input", function (e) {
       var q = e.target.value.trim().toLowerCase();
       rows.forEach(function (r) { r.hidden = q !== "" && r.dataset.search.indexOf(q) < 0; });
+      // Discover for Migrator: a VM's notes row follows its VM row
+      document.querySelectorAll("tr.vmnotes").forEach(function (n) { n.hidden = n.previousElementSibling.hidden; });
       // a site heading shows while any of its guests show
       sites.forEach(function (h) {
         var any = false;
