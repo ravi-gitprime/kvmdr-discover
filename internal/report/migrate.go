@@ -65,7 +65,7 @@ func BuildMig(src *model.MigReport, opt Options) ([]byte, error) {
 	pdf.SetAutoPageBreak(false, 0)
 	pdf.SetCompression(true)
 	registerFonts(pdf)
-	d := &w{pdf: pdf, lang: lang, left: 16, right: 194, top: 18, bottom: 278, title: "m.p.title"}
+	d := &w{pdf: pdf, lang: lang, left: 16, right: 194, top: 18, bottom: 278, title: "m.p.title", tool: "KVMDR Discover for Migrator"}
 	pdf.SetTitle(d.T("m.p.title"), true)
 	pdf.SetAuthor("KVMDR Discover for Migrator", true)
 	pdf.SetCreator("KVMDR Discover for Migrator "+opt.Version, true)

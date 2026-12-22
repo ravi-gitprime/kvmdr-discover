@@ -150,6 +150,7 @@ func runs(s string, st style) []run {
 type w struct {
 	pdf    *fpdf.Fpdf
 	title  string // footer title key; p.title when empty
+	tool   string // product name in the footer; KVMDR Discover when empty
 	lang   string
 	y      float64
 	left   float64

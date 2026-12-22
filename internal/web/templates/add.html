@@ -11,7 +11,7 @@
    <label class="check"><input type="radio" name="role" value="dr"{{if eq .D.Role "dr"}} checked{{end}}>{{.T "role.dr"}}</label>
   </fieldset>{{end}}
   <label>{{.T "add.address"}}<input name="address" value="{{.D.Address}}" required placeholder="192.168.1.10" spellcheck="false" autocapitalize="off"><small>{{.T "add.address_help"}}</small></label>
-  <label>{{.T "add.token_id"}}<input name="token_id" id="tokenID" value="{{.D.TokenID}}" required spellcheck="false" autocapitalize="off" data-production="root@pam!discoverprod" data-dr="root@pam!discoverdr"><small>{{.T "add.token_id_help"}}</small></label>
+  <label>{{.T "add.token_id"}}<input name="token_id" id="tokenID" value="{{.D.TokenID}}" required spellcheck="false" autocapitalize="off"{{if not .Mig}} data-production="root@pam!discoverprod" data-dr="root@pam!discoverdr"{{end}}><small>{{.T "add.token_id_help"}}</small></label>
   <label>{{.T "add.secret"}}<input name="secret" type="password" required spellcheck="false" autocomplete="off"><small>{{.T "add.secret_help"}}</small></label>
   <div class="actions"><a class="button" href="/">{{.T "btn.cancel"}}</a><button class="primary">{{.T "add.check"}}</button></div>
  </form>

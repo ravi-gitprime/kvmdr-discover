@@ -105,7 +105,7 @@ func TestMigratorFlow(t *testing.T) {
 	}
 	x.waitDone(src)
 	_, page = x.get(src)
-	if !strings.Contains(page, "7 hosts, 9 virtual machines and 2 datastores read.") || strings.Contains(page, "%!") {
+	if !strings.Contains(page, "Hosts: 7. Virtual machines: 9. Datastores: 2.") || strings.Contains(page, "%!") {
 		t.Fatal("vCenter summary line is wrong")
 	}
 	for _, want := range []string{"sql01", "vsanDatastore", "DC0_C0_H0", "Blocked", "Warm"} {
@@ -121,6 +121,9 @@ func TestMigratorFlow(t *testing.T) {
 	_, add := x.get("/clusters/new")
 	if strings.Contains(add, `value="production"`) || !strings.Contains(add, "target Proxmox cluster") {
 		t.Fatal("target add page should not offer production")
+	}
+	if strings.Contains(add, "discoverprod") || strings.Contains(add, "DR site") || !strings.Contains(add, "For example root@pam!discoverdr") {
+		t.Fatal("target add page should not use DR wording")
 	}
 	r, _ = x.post("/clusters/new", url.Values{"csrf": {tok}, "label": {"Proxmox new"}, "role": {"production"}, "address": {dr.Endpoint()},
 		"token_id": {dr.TokenID()}, "secret": {dr.Secret()}})

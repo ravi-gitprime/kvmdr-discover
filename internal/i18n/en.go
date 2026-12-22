@@ -92,7 +92,7 @@ var en = map[string]string{
 	"prog.privs":       "This token has more rights than reading needs: %s. Discover only reads, but a token with just the PVEAuditor role is safer.",
 	"prog.again":       "Read again",
 	"prog.again_intro": "The token secret is not kept after reading. Enter it again to read this cluster again.",
-	"prog.summary":     "%d nodes, %d guests, %d storages",
+	"prog.summary":     "Nodes: %d. Guests: %d. Storages: %d.",
 
 	"g.title":      "Guests to protect",
 	"g.intro":      "Templates are left out. Untick what KVMDR should not protect. Tier 1 is the most important. Guests in the same group recover together.",

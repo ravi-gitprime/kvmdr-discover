@@ -1173,7 +1173,11 @@ func (d *w) footers(version string) {
 		if tk == "" {
 			tk = "p.title"
 		}
-		x := d.draw(16, y, "KVMDR Discover "+version, 7, strong)
+		tool := d.tool
+		if tool == "" {
+			tool = "KVMDR Discover"
+		}
+		x := d.draw(16, y, tool+" "+version, 7, strong)
 		d.draw(x+2, y, "·  "+d.T(tk), 7, body)
 		p := d.F("p.page", i, n)
 		d.draw(194-d.width(p, 7, body), y, p, 7, body)
