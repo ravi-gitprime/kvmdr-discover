@@ -52,6 +52,21 @@ var kindText = map[string]string{
 	"other":        "connection failed",
 }
 
+// AsNetError wraps a transport error as a NetError, if it is one, so other
+// readers (the vCenter one) report connection failures the same way.
+func AsNetError(path string, err error) error {
+	if k := netKind(err); k != "other" || isTransport(err) {
+		return &NetError{Path: path, Kind: k, err: err}
+	}
+	return err
+}
+
+func isTransport(err error) bool {
+	var ne net.Error
+	var oe *net.OpError
+	return errors.As(err, &ne) || errors.As(err, &oe)
+}
+
 // netKind sorts a dial or transport error into a kind.
 func netKind(err error) string {
 	var ne net.Error

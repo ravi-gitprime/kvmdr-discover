@@ -29,7 +29,12 @@ type Config struct {
 	AccessCode string   // as shown on the console, any grouping
 	OwnMACs    []string // this container's MAC addresses, to leave its own guest unticked
 	Port       int      // the HTTPS port the pages are served on, for the firewall rules
+	Mode       string   // "" for Discover (DR sizing), ModeMigrator for Discover for Migrator
 }
+
+// ModeMigrator makes the server Discover for Migrator: vCenter sources, a Proxmox
+// target, and a migration plan in place of the DR questions.
+const ModeMigrator = "migrator"
 
 // DefaultPort is Discover's one port: HTTPS for the web pages. It is not 443 or 8443,
 // so a firewall rule opened for Discover is never mistaken for another service's.
@@ -61,9 +66,25 @@ func normCode(c string) string {
 	return strings.ToUpper(strings.NewReplacer(" ", "", "-", "", "\t", "").Replace(strings.TrimSpace(c)))
 }
 
+// num lets the byte formats take any number type from the model.
+func num(v any) float64 {
+	switch x := v.(type) {
+	case float64:
+		return x
+	case uint64:
+		return float64(x)
+	case int64:
+		return float64(x)
+	case int:
+		return float64(x)
+	}
+	return 0
+}
+
 func (s *Server) parse() {
 	funcs := template.FuncMap{
-		"bytes": fmtBytesWeb, "gib": fmtGiBWeb, "mbps": fmtMbpsWeb, "pct": fmtPctWeb,
+		"bytes": func(v any) string { return fmtBytesWeb(num(v)) }, "gib": func(v any) string { return fmtGiBWeb(num(v)) },
+		"mbps": fmtMbpsWeb, "pct": fmtPctWeb,
 		"join": strings.Join, "inc": func(i int) int { return i + 1 },
 		"list": func(xs ...string) []string { return xs },
 		"has": func(xs []string, x string) bool {
@@ -95,7 +116,27 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /login", s.loginPost)
 	s.mux.HandleFunc("POST /logout", s.auth(s.logout))
 	s.mux.HandleFunc("POST /lang", s.auth(s.setLang))
-	s.mux.HandleFunc("GET /{$}", s.auth(s.overview))
+	if s.mig() {
+		s.mux.HandleFunc("GET /{$}", s.auth(s.migOverview))
+		s.mux.HandleFunc("GET /vcenters/new", s.auth(s.vcAddPage))
+		s.mux.HandleFunc("POST /vcenters/new", s.auth(s.vcAddPost))
+		s.mux.HandleFunc("GET /vcenters/{id}", s.auth(s.vcPage))
+		s.mux.HandleFunc("GET /vcenters/{id}/progress", s.auth(s.vcProgress))
+		s.mux.HandleFunc("POST /vcenters/{id}/again", s.auth(s.vcAgainPost))
+		s.mux.HandleFunc("POST /vcenters/{id}/remove", s.auth(s.vcRemovePost))
+		s.mux.HandleFunc("GET /vms", s.auth(s.vmsPage))
+		s.mux.HandleFunc("POST /vms", s.auth(s.vmsPost))
+		s.mux.HandleFunc("GET /report", s.auth(s.migReportPage))
+		s.mux.HandleFunc("POST /report", s.auth(s.migReportPost))
+	} else {
+		s.mux.HandleFunc("GET /{$}", s.auth(s.overview))
+		s.mux.HandleFunc("GET /guests", s.auth(s.guestsPage))
+		s.mux.HandleFunc("POST /guests", s.auth(s.guestsPost))
+		s.mux.HandleFunc("GET /questions", s.auth(s.questionsPage))
+		s.mux.HandleFunc("POST /questions", s.auth(s.questionsPost))
+		s.mux.HandleFunc("GET /report", s.auth(s.reportPage))
+		s.mux.HandleFunc("POST /report", s.auth(s.reportPost))
+	}
 	s.mux.HandleFunc("GET /clusters/new", s.auth(s.addPage))
 	s.mux.HandleFunc("POST /clusters/new", s.auth(s.addPost))
 	s.mux.HandleFunc("GET /trust/{pid}", s.auth(s.trustPage))
@@ -104,12 +145,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /clusters/{id}/progress", s.auth(s.progress))
 	s.mux.HandleFunc("POST /clusters/{id}/again", s.auth(s.againPost))
 	s.mux.HandleFunc("POST /clusters/{id}/remove", s.auth(s.removePost))
-	s.mux.HandleFunc("GET /guests", s.auth(s.guestsPage))
-	s.mux.HandleFunc("POST /guests", s.auth(s.guestsPost))
-	s.mux.HandleFunc("GET /questions", s.auth(s.questionsPage))
-	s.mux.HandleFunc("POST /questions", s.auth(s.questionsPost))
-	s.mux.HandleFunc("GET /report", s.auth(s.reportPage))
-	s.mux.HandleFunc("POST /report", s.auth(s.reportPost))
 	s.mux.HandleFunc("GET /wipe", s.auth(s.wipePage))
 	s.mux.HandleFunc("POST /wipe", s.auth(s.wipePost))
 }

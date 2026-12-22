@@ -45,6 +45,7 @@ type pending struct {
 	secret                         string
 	Cert                           pve.CertInfo
 	Again                          string // cluster ID when reading a cluster again
+	Kind                           string // "" for a Proxmox token, "vc" for a vCenter user
 	created                        time.Time
 }
 
@@ -65,10 +66,16 @@ type State struct {
 	repLang  string
 	anon     bool
 	choices  map[string]choice // cluster ID + "/" + guest ID
+
+	// Discover for Migrator
+	sources []*source
+	mset    model.MigSettings
+	include map[string]bool // source ID + "/" + VM ID
 }
 
 func newState() *State {
-	return &State{pending: map[string]*pending{}, choices: map[string]choice{}, basis: "used", target: model.DRTarget{Mode: "cluster"}}
+	return &State{pending: map[string]*pending{}, choices: map[string]choice{}, basis: "used", target: model.DRTarget{Mode: "cluster"},
+		include: map[string]bool{}, mset: model.MigSettings{LinkMbps: 1000, SyncMinutes: 60}}
 }
 
 func randHex(n int) string {
@@ -239,10 +246,16 @@ func (s *State) wipe() {
 			c.cancel()
 		}
 	}
+	for _, c := range s.sources {
+		if c.cancel != nil {
+			c.cancel()
+		}
+	}
 	for _, p := range s.pending {
 		p.secret = ""
 	}
 	n := newState()
+	s.sources, s.mset, s.include = nil, n.mset, n.include
 	s.clusters, s.pending, s.answers, s.target, s.basis, s.repLang, s.anon, s.choices =
 		nil, n.pending, n.answers, n.target, n.basis, "", false, n.choices
 }

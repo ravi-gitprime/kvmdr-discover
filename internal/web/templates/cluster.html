@@ -8,7 +8,7 @@
 </section>
 {{else if eq .D.Status "done"}}
 <section class="card ok"><p><strong>{{.T "prog.done"}}</strong> {{.D.Summary}}</p>
- <div class="actions">{{if eq .D.RoleKey "dr"}}<a class="button primary" href="/report">{{.T "nav.report"}}</a>{{else}}<a class="button primary" href="/guests">{{.T "nav.guests"}}</a>{{end}}</div></section>
+ <div class="actions">{{if .Mig}}<a class="button primary" href="/vms">{{.T "nav.vms"}}</a>{{else if eq .D.RoleKey "dr"}}<a class="button primary" href="/report">{{.T "nav.report"}}</a>{{else}}<a class="button primary" href="/guests">{{.T "nav.guests"}}</a>{{end}}</div></section>
 {{else}}
 <section class="card bad"><p>{{.D.Err}}</p></section>
 {{end}}

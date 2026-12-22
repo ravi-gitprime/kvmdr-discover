@@ -19,6 +19,54 @@ networks). When you also protect guests of the DR site, it sizes and checks both
 directions. The raw data is attached inside the PDF as `discover-data.json` and
 `discover-guests.csv`.
 
+## KVMDR Discover for Migrator (beta)
+
+**Discover for Migrator is read only. It signs in to vCenter with a user that has the
+Read only role and changes nothing in vCenter, ESXi or Proxmox.**
+
+Discover for Migrator is the same container built for VMware to Proxmox moves. It
+reads your vCenter (or a single ESXi host) and the target Proxmox cluster, works out
+how each VM can move, and makes a readiness report for KVMDR Migrator. Per VM it
+covers the four kinds of migration:
+
+* **Cold:** power state, templates, guest OS, firmware (BIOS or UEFI), Secure Boot,
+  vTPM, VMware Tools, NICs and IP addresses, and whether the OS converts for KVM.
+* **Thin:** provisioning of every disk (thin, lazy zeroed, eager zeroed, RDM),
+  provisioned and allocated space, and what the disks take on Proxmox kept thin.
+* **vSAN:** the datastore type of every disk, which sets how disks are read
+  (HotAdd from an appliance in that vSAN cluster, or NBDSSL).
+* **Warm:** changed block tracking, snapshots, and what blocks it (independent and
+  physical RDM disks, multi writer sharing, Fault Tolerance, encryption, PCI
+  passthrough), with up to 30 days of write rates to size the first copy, each
+  delta sync and the cutover.
+
+It also lists the vCenter, ESXi hosts, clusters and datastores, where the Migrator
+appliance goes, and whether the target Proxmox cluster fits the chosen VMs (memory,
+CPU, placement, storage, networks). The report is in English, Japanese or Korean;
+the plan and the VM list are attached inside the PDF as `migrator-plan.json` and
+`migrator-vms.csv`, and can be downloaded on their own.
+
+Install it as above, with `ghcr.io/ravi-gitprime/kvmdr-discover-migrator:1.0.0-beta`
+or the `kvmdr-discover-migrator-1.0.0-beta` files on the release page.
+
+**Firewall:** your browser to the container, TCP 8442; the container to vCenter,
+TCP 443; the container to each Proxmox node, TCP 8006.
+
+**Read only vCenter user:** in the vSphere Client add a user such as
+`discover@vsphere.local`, then on the vCenter root add a permission for it with the
+role **Read only** and **Propagate to children**. Or with govc, as an administrator:
+
+```sh
+govc sso.user.create -p 'PASSWORD' discover
+govc permissions.set -principal discover@vsphere.local -role ReadOnly -propagate=true /
+```
+
+At the default statistics level 1, vCenter keeps total disk I/O but not write rates
+in its history; the report then uses total I/O as an upper bound and says so. For
+exact write rates, set level 2 on the 1 day interval for a few days before reading.
+
+The target Proxmox cluster is added with a PVEAuditor token, as below.
+
 ## Install
 
 ### Proxmox VE 9.1 and later
@@ -143,9 +191,12 @@ Needs Go 1.24 and Python 3.
 ```sh
 go test -race ./...
 build/build.sh 1.0.0        # dist/: the binary, the OCI image and the classic template
+build/build.sh 1.0.0 migrator   # the same for Discover for Migrator
 ```
 
 `go run ./cmd/mockpve` serves three fake clusters for trying Discover without a lab.
+`go run ./cmd/mockvc` serves a simulated vCenter (govmomi vcsim) with VMs covering
+every migration case, for trying Discover for Migrator.
 `tools/fonts/build.sh` rebuilds the Japanese and Korean font subsets.
 
 ## How it was built

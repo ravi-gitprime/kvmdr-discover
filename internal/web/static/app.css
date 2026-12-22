@@ -171,3 +171,8 @@ table.guests tr.site th { text-align: left; background: var(--soft, #f5f4f2); co
 #repoSet .sub { margin: 4px 0 10px 26px; }
 .help h3 { font-size: 15px; margin: 16px 0 6px; }
 .help ul.fw { margin: 0 0 12px; padding-left: 20px; }
+
+/* Discover for Migrator: method column */
+.m-warm { color: var(--good); font-weight: 600; }
+.m-cold { font-weight: 600; }
+.m-blocked { color: var(--acc2); font-weight: 600; }

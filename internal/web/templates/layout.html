@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
-<title>{{.Title}} · KVMDR Discover</title>
+<title>{{.Title}} · KVMDR Discover{{if .Mig}} for Migrator{{end}}</title>
 <link rel="stylesheet" href="/static/app.css">
 <link rel="icon" href="/static/icon.png">
 <script src="/static/app.js" defer></script>
@@ -12,12 +12,13 @@
 <body class="lang-{{.Lang}}">
 <header class="top">
  <div class="wrap topbar">
-  <a class="brand" href="/"><img src="/static/logo-white.png" alt="KVMDR" width="104" height="24"><span class="pill">Discover</span></a>
+  <a class="brand" href="/"><img src="/static/logo-white.png" alt="KVMDR" width="104" height="24"><span class="pill">Discover{{if .Mig}} · Migrator{{end}}</span></a>
   {{if .Authed}}
   <nav class="nav">
    <a href="/"{{if eq .Nav "overview"}} class="on"{{end}}>{{.T "nav.overview"}}</a>
+   {{if .Mig}}<a href="/vms"{{if eq .Nav "vms"}} class="on"{{end}}>{{.T "nav.vms"}}</a>{{else}}
    <a href="/guests"{{if eq .Nav "guests"}} class="on"{{end}}>{{.T "nav.guests"}}</a>
-   <a href="/questions"{{if eq .Nav "questions"}} class="on"{{end}}>{{.T "nav.questions"}}</a>
+   <a href="/questions"{{if eq .Nav "questions"}} class="on"{{end}}>{{.T "nav.questions"}}</a>{{end}}
    <a href="/report"{{if eq .Nav "report"}} class="on"{{end}}>{{.T "nav.report"}}</a>
   </nav>
   <div class="tools">
@@ -38,6 +39,6 @@
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 {{template "content" .}}
 </main>
-<footer class="wrap foot">KVMDR Discover {{.Version}} · {{.T "app.tagline"}} · <a href="/terms?lang={{.Lang}}">{{.T "terms.title"}}</a></footer>
+<footer class="wrap foot">KVMDR Discover{{if .Mig}} for Migrator{{end}} {{.Version}} · {{if .Mig}}{{.T "m.tagline"}}{{else}}{{.T "app.tagline"}}{{end}} · <a href="/terms?lang={{.Lang}}">{{.T "terms.title"}}</a></footer>
 </body>
 </html>

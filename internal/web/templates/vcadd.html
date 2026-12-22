@@ -1,0 +1,25 @@
+{{define "content"}}
+<h1>{{.T "m.add.title"}}</h1>
+<p class="lead">{{.T "m.add.intro"}}</p>
+<p class="readonly">{{.T "m.legal.readonly"}}</p>
+<div class="cols">
+ <form method="post" action="/vcenters/new" class="card form" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>{{.T "m.add.label"}}<input name="label" value="{{.D.Label}}" maxlength="60" required><small>{{.T "m.add.label_help"}}</small></label>
+  <label>{{.T "m.add.address"}}<input name="address" value="{{.D.Address}}" required placeholder="vcenter.corp.local" spellcheck="false" autocapitalize="off"><small>{{.T "m.add.address_help"}}</small></label>
+  <label>{{.T "m.add.user"}}<input name="user" value="{{.D.User}}" required spellcheck="false" autocapitalize="off" autocomplete="off"><small>{{.T "m.add.user_help"}}</small></label>
+  <label>{{.T "m.add.password"}}<input name="password" type="password" required spellcheck="false" autocomplete="off"><small>{{.T "m.add.password_help"}}</small></label>
+  <div class="actions"><a class="button" href="/">{{.T "btn.cancel"}}</a><button class="primary">{{.T "add.check"}}</button></div>
+ </form>
+ <aside class="card help">
+  <h2>{{.T "m.add.howto"}}</h2>
+  <ol><li>{{.T "m.add.howto1"}}</li><li>{{.T "m.add.howto2"}}</li><li>{{.T "m.add.howto3"}}</li><li>{{.T "m.add.howto4"}}</li></ol>
+  <h3>{{.T "add.fw_title"}}</h3>
+  <ul class="fw"><li>{{.F "add.fw_in" $.D.Port}}</li><li>{{.T "m.add.fw_out"}}</li></ul>
+  <p>{{.T "m.add.howto_cli"}}</p>
+  <pre><code>govc sso.user.create -p '&lt;password&gt;' discover
+govc permissions.set -principal discover@vsphere.local -role ReadOnly -propagate=true /</code></pre>
+  <p class="hint">{{.T "m.add.cli_note"}}</p>
+ </aside>
+</div>
+{{end}}

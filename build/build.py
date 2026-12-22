@@ -10,7 +10,10 @@ same inputs give the same files. The classic template adds pinned Alpine Linux
 packages (busybox, musl, ifupdown-ng) for init and networking; their hashes are
 in build/alpine.lock and are checked before use.
 
-Usage: build.py --version 1.0.0 --binary dist/kvmdr-discover [--out dist] [--print-hashes]
+Discover for Migrator is packed the same way with --name kvmdr-discover-migrator;
+inside the container the program is still /usr/bin/kvmdr-discover.
+
+Usage: build.py --version 1.0.0 --binary dist/kvmdr-discover [--name kvmdr-discover] [--out dist] [--print-hashes]
 """
 import argparse
 import gzip
@@ -176,7 +179,15 @@ def applets(data):
     raise SystemExit("busybox applet list not found")
 
 
-def classic(binary, version, out, cache, print_hashes):
+PRODUCTS = {
+    "kvmdr-discover": ("KVMDR Discover",
+                       "Reads Proxmox VE clusters through read only API tokens and makes a DR sizing report for KVMDR."),
+    "kvmdr-discover-migrator": ("KVMDR Discover for Migrator",
+                                "Reads vCenter and Proxmox VE through read only accounts and makes a VMware to Proxmox migration readiness report for KVMDR Migrator."),
+}
+
+
+def classic(binary, version, out, cache, print_hashes, product="kvmdr-discover"):
     branch, pkgs = load_lock()
     tree = Tree()
     for d, mode in [("bin", 0o755), ("dev", 0o755), ("etc", 0o755), ("etc/network", 0o755), ("lib", 0o755), ("proc", 0o555),
@@ -215,7 +226,7 @@ def classic(binary, version, out, cache, print_hashes):
         "in Alpine's aports repository (https://gitlab.alpinelinux.org/alpine/aports).\n"
         % (branch, "".join("  %s %s\n" % (n, v) for n, v, _ in pkgs))).encode())
     raw = tree.tar()
-    path = os.path.join(out, "kvmdr-discover-%s_amd64.tar.xz" % version)
+    path = os.path.join(out, "%s-%s_amd64.tar.xz" % (product, version))
     with open(path, "wb") as f:
         f.write(lzma.compress(raw, preset=9 | lzma.PRESET_EXTREME))
     return path
@@ -227,7 +238,8 @@ def sha(data):
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
-def oci(binary, version, out):
+def oci(binary, version, out, name="kvmdr-discover"):
+    title, description = PRODUCTS[name]
     tree = Tree()
     for d, mode in [("dev", 0o755), ("etc", 0o755), ("proc", 0o555), ("run", 0o755), ("sys", 0o555), ("tmp", 0o1777)]:
         tree.dir(d, mode)
@@ -244,8 +256,8 @@ def oci(binary, version, out):
 
     created = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch()))
     labels = {
-        "org.opencontainers.image.title": "KVMDR Discover",
-        "org.opencontainers.image.description": "Reads Proxmox VE clusters through read only API tokens and makes a DR sizing report for KVMDR.",
+        "org.opencontainers.image.title": title,
+        "org.opencontainers.image.description": description,
         "org.opencontainers.image.version": version,
         "org.opencontainers.image.vendor": "KVMDR AI Limited",
         "org.opencontainers.image.url": "https://kvmdr.ai",
@@ -278,7 +290,7 @@ def oci(binary, version, out):
     img.file("index.json", index)
     for blob in (config, manifest, layer_gz):
         img.file("blobs/sha256/" + hashlib.sha256(blob).hexdigest(), blob)
-    path = os.path.join(out, "kvmdr-discover-%s-oci.tar" % version)
+    path = os.path.join(out, "%s-%s-oci.tar" % (name, version))
     with open(path, "wb") as f:
         f.write(img.tar())
     return path
@@ -292,13 +304,14 @@ def main():
     ap.add_argument("--cache", default=os.path.join(HERE, ".cache"))
     ap.add_argument("--print-hashes", action="store_true", help="print the sha256 of each Alpine package")
     ap.add_argument("--only", choices=["oci", "classic"])
+    ap.add_argument("--name", default="kvmdr-discover", choices=sorted(PRODUCTS))
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     done = []
     if a.only in (None, "oci"):
-        done.append(oci(a.binary, a.version, a.out))
+        done.append(oci(a.binary, a.version, a.out, a.name))
     if a.only in (None, "classic"):
-        done.append(classic(a.binary, a.version, a.out, a.cache, a.print_hashes))
+        done.append(classic(a.binary, a.version, a.out, a.cache, a.print_hashes, a.name))
     for p in done:
         print("%10d  %s  %s" % (os.path.getsize(p), hashlib.sha256(read(p)).hexdigest(), p))
 

@@ -54,11 +54,14 @@
     };
     document.getElementById("all").addEventListener("click", function () { setAll(true); });
     document.getElementById("none").addEventListener("click", function () { setAll(false); });
-    document.getElementById("tierAll").addEventListener("change", function (e) {
-      if (!e.target.value) { return; }
-      shown().forEach(function (r) { r.querySelector("select.tier").value = e.target.value; });
-      e.target.value = "";
-    });
+    var tierAll = document.getElementById("tierAll"); // Discover only; Discover for Migrator has no tiers
+    if (tierAll) {
+      tierAll.addEventListener("change", function (e) {
+        if (!e.target.value) { return; }
+        shown().forEach(function (r) { r.querySelector("select.tier").value = e.target.value; });
+        e.target.value = "";
+      });
+    }
     form.addEventListener("change", function (e) {
       if (e.target.classList && e.target.classList.contains("protect")) { recount(); }
     });

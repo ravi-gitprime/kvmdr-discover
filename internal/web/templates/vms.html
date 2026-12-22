@@ -1,0 +1,45 @@
+{{define "content"}}
+<h1>{{.T "m.vms.title"}}</h1>
+<p class="lead">{{.T "m.vms.lead"}}</p>
+<form method="post" action="/vms" id="guests">
+ <input type="hidden" name="csrf" value="{{.CSRF}}">
+ <section class="card form wide">
+  <h2>{{.T "m.set.title"}}</h2>
+  <div class="grid2">
+   <label>{{.T "q.company"}}<input name="company" value="{{.D.Settings.Company}}" maxlength="100"></label>
+   <label>{{.T "m.set.link"}}<input name="link_mbps" type="number" min="1" max="400000" step="1" value="{{printf "%.0f" .D.Settings.LinkMbps}}"><small>{{.T "m.set.link_help"}}</small></label>
+   <label>{{.T "m.set.sync"}}<input name="sync_minutes" type="number" min="5" max="1440" step="5" value="{{.D.Settings.SyncMinutes}}"><small>{{.T "m.set.sync_help"}}</small></label>
+   {{if .D.Targets}}<label>{{.T "m.set.target"}}<select name="target">{{range .D.Targets}}<option value="{{.ID}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{else}}<p class="hint"><a href="/clusters/new">{{.T "m.ov.add_target"}}</a></p>{{end}}
+   {{if .D.Stores}}<label>{{.T "m.set.storage"}}<select name="target_storage">{{range .D.Stores}}<option value="{{.ID}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select><small>{{.T "m.set.storage_help"}}</small></label>{{end}}
+  </div>
+ </section>
+ {{if not .D.Groups}}<p class="empty">{{.T "m.vms.empty"}}</p>{{else}}
+ <input type="hidden" name="vms_shown" value="1">
+ <div class="toolbar">
+  <input type="search" id="filter" placeholder="{{.T "g.filter"}}" aria-label="{{.T "g.filter"}}">
+  <button type="button" id="all">{{.T "m.vms.all"}}</button>
+  <button type="button" id="none">{{.T "m.vms.clear"}}</button>
+  <span class="count" id="count" data-text="{{.T "m.vms.count"}}">{{.F "m.vms.count" .D.Count .D.Total}}</span>
+  <button class="primary">{{.T "btn.save"}}</button>
+ </div>
+ <div class="scroll">
+ <table class="list guests">
+  <thead><tr><th>{{.T "m.col.include"}}</th><th>{{.T "col.name"}}</th><th>{{.T "m.col.os"}}</th><th>{{.T "col.state"}}</th><th>{{.T "m.col.method"}}</th><th class="num">{{.T "col.vcpu"}}</th><th class="num">{{.T "col.ram"}}</th><th class="num">{{.T "col.provisioned"}}</th><th class="num">{{.T "m.col.copy"}}</th><th class="num">{{.T "m.col.thin_thick"}}</th><th>CBT</th><th>vSAN</th><th>{{.T "col.notes"}}</th></tr></thead>
+  <tbody>
+  {{range .D.Groups}}<tr class="site"><th colspan="13" scope="rowgroup">{{.Label}}</th></tr>
+  {{range .Rows}}<tr class="guest" data-search="{{.Search}}">
+   <td><input type="checkbox" class="protect" name="vm" value="{{.Key}}"{{if .Include}} checked{{end}} aria-label="{{$.T "m.col.include"}} {{.Name}}"></td>
+   <td>{{.Name}}</td><td>{{.OS}}</td><td>{{.Power}}</td><td class="m-{{.MethodKey}}">{{.Method}}</td>
+   <td class="num">{{.VCPUs}}</td><td class="num">{{gib .Mem}}</td><td class="num">{{bytes .Prov}}</td><td class="num">{{bytes .Copy}}</td><td class="num">{{.Thin}} / {{.Thick}}</td>
+   <td>{{if .CBT}}{{$.T "yes"}}{{else}}{{$.T "no"}}{{end}}</td><td>{{if .VSAN}}{{$.T "yes"}}{{end}}</td>
+   <td class="flags">{{join .Issues "; "}}</td>
+  </tr>
+  {{end}}{{end}}
+  </tbody>
+ </table>
+ </div>
+ <p class="hint">{{.T "m.vms.note"}}</p>
+ {{end}}
+ <div class="actions"><button name="action" value="save">{{.T "btn.save"}}</button><button name="action" value="next" class="primary">{{.T "m.vms.next"}}</button></div>
+</form>
+{{end}}

@@ -37,6 +37,7 @@ type page struct {
 	Authed  bool
 	Version string
 	Path    string
+	Mig     bool // Discover for Migrator
 	D       any
 }
 
@@ -49,7 +50,7 @@ func (p page) T(k string) string           { return i18n.T(p.Lang, k) }
 func (p page) F(k string, a ...any) string { return i18n.F(p.Lang, k, a...) }
 
 func (s *Server) newPage(lang, nav, titleKey string) page {
-	p := page{Lang: i18n.Norm(lang), Nav: nav, Version: s.cfg.Version}
+	p := page{Lang: i18n.Norm(lang), Nav: nav, Version: s.cfg.Version, Mig: s.mig()}
 	p.Title = i18n.T(p.Lang, titleKey)
 	for _, l := range i18n.Langs {
 		p.Langs = append(p.Langs, langOpt{Code: l, Name: i18n.LangName[l], On: l == p.Lang})
@@ -111,7 +112,7 @@ type clusterRow struct {
 func (s *Server) rows(lang string) []clusterRow {
 	var out []clusterRow
 	for _, c := range s.st.clusters {
-		row := clusterRow{ID: c.ID, Label: c.Label, Role: i18n.T(lang, "role."+c.Role), Status: c.Status, StatusText: i18n.T(lang, "st."+c.Status)}
+		row := clusterRow{ID: c.ID, Label: c.Label, Role: i18n.T(lang, s.roleKey(c.Role)), Status: c.Status, StatusText: i18n.T(lang, "st."+c.Status)}
 		if c.Data != nil {
 			row.Version, row.Nodes, row.Guests = c.Data.Version, len(c.Data.Nodes), len(c.Data.Guests)
 		}
@@ -126,6 +127,14 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request, cs ctxSession)
 	p.D = s.rows(p.Lang)
 	s.st.mu.Unlock()
 	s.render(w, "overview", p)
+}
+
+// roleKey names a cluster's role; in Discover for Migrator the Proxmox side is the target.
+func (s *Server) roleKey(role string) string {
+	if s.mig() {
+		return "m.role.target"
+	}
+	return "role." + role
 }
 
 // ---------- add a cluster ----------
@@ -147,7 +156,7 @@ func (s *Server) port() int {
 func (s *Server) addPage(w http.ResponseWriter, r *http.Request, cs ctxSession) {
 	p := s.authPage(r, cs, "overview", "add.title")
 	role := model.RoleProduction
-	if r.URL.Query().Get("role") == model.RoleDR {
+	if r.URL.Query().Get("role") == model.RoleDR || s.mig() {
 		role = model.RoleDR
 	}
 	p.D = addForm{Role: role, TokenID: defaultTokenID(role), Port: s.port()}
@@ -175,6 +184,9 @@ func (s *Server) addPost(w http.ResponseWriter, r *http.Request, cs ctxSession) 
 		Port:    s.port(),
 	}
 	secret := strings.TrimSpace(r.PostForm.Get("secret"))
+	if s.mig() {
+		f.Role = model.RoleDR // the Proxmox side of a migration is always the target
+	}
 	if f.Role != model.RoleDR {
 		f.Role = model.RoleProduction
 	}
@@ -236,6 +248,7 @@ func netMessage(lang, ep string, err error) string {
 
 type trustData struct {
 	PID             string
+	Kind            string // "" for Proxmox, "vc" for vCenter
 	Label, Endpoint string
 	Cert            pve.CertInfo
 	FP1, FP2        string
@@ -250,7 +263,7 @@ func (s *Server) trustPage(w http.ResponseWriter, r *http.Request, cs ctxSession
 	pd := s.st.pending[pid]
 	var d trustData
 	if pd != nil {
-		d = trustData{PID: pid, Label: pd.Label, Endpoint: pd.Endpoint, Cert: pd.Cert, Expires: pd.Cert.NotAfter.UTC().Format("2006-01-02")}
+		d = trustData{PID: pid, Kind: pd.Kind, Label: pd.Label, Endpoint: pd.Endpoint, Cert: pd.Cert, Expires: pd.Cert.NotAfter.UTC().Format("2006-01-02")}
 	}
 	s.st.mu.Unlock()
 	if pd == nil {
@@ -283,7 +296,7 @@ func (s *Server) trustPost(w http.ResponseWriter, r *http.Request, cs ctxSession
 	}
 	if r.PostForm.Get("match") != "yes" {
 		p.Error = p.T("trust.must")
-		d := trustData{PID: pid, Label: pd.Label, Endpoint: pd.Endpoint, Cert: pd.Cert, Expires: pd.Cert.NotAfter.UTC().Format("2006-01-02")}
+		d := trustData{PID: pid, Kind: pd.Kind, Label: pd.Label, Endpoint: pd.Endpoint, Cert: pd.Cert, Expires: pd.Cert.NotAfter.UTC().Format("2006-01-02")}
 		d.FP1, d.FP2 = splitFP(d.Cert.SHA256)
 		p.D = d
 		w.WriteHeader(http.StatusBadRequest)
@@ -298,6 +311,10 @@ func (s *Server) trustPost(w http.ResponseWriter, r *http.Request, cs ctxSession
 	s.st.mu.Lock()
 	delete(s.st.pending, pid)
 	s.st.mu.Unlock()
+	if pd.Kind == "vc" {
+		s.vcTrusted(w, r, p, pd, pin)
+		return
+	}
 	id, errMsg := s.start(r.Context(), p.Lang, pd.Again, pd.Label, pd.Role, pd.Endpoint, pd.TokenID, pd.secret, pin)
 	pd.secret = ""
 	if errMsg != "" {

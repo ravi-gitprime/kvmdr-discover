@@ -26,6 +26,7 @@ type Info struct {
 	Code        string `json:"code"`
 	Fingerprint string `json:"fingerprint"`
 	Port        int    `json:"port"`
+	Product     string `json:"product,omitempty"` // KVMDR Discover, or KVMDR Discover for Migrator
 }
 
 // InfoPath is where the classic template's server leaves Info for the getty
@@ -117,7 +118,11 @@ func Banner(inf Info, ips []net.IP) string {
 	t := func(k string) string { return i18n.T("en", k) }
 	var b strings.Builder
 	line := strings.Repeat("=", 64)
-	fmt.Fprintf(&b, "\n %s\n  KVMDR Discover %s\n %s\n\n", line, inf.Version, line)
+	product := inf.Product
+	if product == "" {
+		product = "KVMDR Discover"
+	}
+	fmt.Fprintf(&b, "\n %s\n  %s %s\n %s\n\n", line, product, inf.Version, line)
 	fmt.Fprintf(&b, "  %s\n", t("console.open"))
 	if len(ips) == 0 {
 		fmt.Fprintf(&b, "    (%s)\n", t("console.nonet"))
@@ -129,7 +134,11 @@ func Banner(inf Info, ips []net.IP) string {
 	if port == 0 {
 		port = 443
 	}
+	mig := strings.Contains(product, "Migrator")
 	fmt.Fprintf(&b, "\n  %s\n    %s\n    %s\n", t("console.fw"), i18n.F("en", "console.fw_in", port), t("console.fw_out"))
+	if mig {
+		fmt.Fprintf(&b, "    %s\n", t("m.console.fw_vc"))
+	}
 	fmt.Fprintf(&b, "\n  %s  %s\n\n", t("console.code"), inf.Code)
 	fp := inf.Fingerprint
 	fmt.Fprintf(&b, "  %s\n", t("console.fp"))
@@ -138,7 +147,11 @@ func Banner(inf Info, ips []net.IP) string {
 	} else {
 		fmt.Fprintf(&b, "    %s\n", fp)
 	}
-	fmt.Fprintf(&b, "\n  %s\n  %s\n\n", t("console.note"), t("console.enter"))
+	note := t("console.note")
+	if mig {
+		note = t("m.console.note")
+	}
+	fmt.Fprintf(&b, "\n  %s\n  %s\n\n", note, t("console.enter"))
 	return b.String()
 }
 

@@ -149,6 +149,7 @@ func runs(s string, st style) []run {
 // w is the drawing context for one PDF.
 type w struct {
 	pdf    *fpdf.Fpdf
+	title  string // footer title key; p.title when empty
 	lang   string
 	y      float64
 	left   float64

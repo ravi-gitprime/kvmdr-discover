@@ -1,15 +1,15 @@
 {{define "content"}}
-<h1>{{.T "add.title"}}</h1>
-<p class="lead">{{.T "add.intro"}}</p>
+<h1>{{if .Mig}}{{.T "m.addt.title"}}{{else}}{{.T "add.title"}}{{end}}</h1>
+<p class="lead">{{if .Mig}}{{.T "m.addt.intro"}}{{else}}{{.T "add.intro"}}{{end}}</p>
 <p class="readonly">{{.T "legal.readonly"}}</p>
 <div class="cols">
  <form method="post" action="/clusters/new" class="card form" autocomplete="off">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <label>{{.T "add.label"}}<input name="label" value="{{.D.Label}}" maxlength="60" required><small>{{.T "add.label_help"}}</small></label>
-  <fieldset><legend>{{.T "add.role"}}</legend>
+  {{if .Mig}}<input type="hidden" name="role" value="dr">{{else}}<fieldset><legend>{{.T "add.role"}}</legend>
    <label class="check"><input type="radio" name="role" value="production"{{if ne .D.Role "dr"}} checked{{end}}>{{.T "role.production"}}</label>
    <label class="check"><input type="radio" name="role" value="dr"{{if eq .D.Role "dr"}} checked{{end}}>{{.T "role.dr"}}</label>
-  </fieldset>
+  </fieldset>{{end}}
   <label>{{.T "add.address"}}<input name="address" value="{{.D.Address}}" required placeholder="192.168.1.10" spellcheck="false" autocapitalize="off"><small>{{.T "add.address_help"}}</small></label>
   <label>{{.T "add.token_id"}}<input name="token_id" id="tokenID" value="{{.D.TokenID}}" required spellcheck="false" autocapitalize="off" data-production="root@pam!discoverprod" data-dr="root@pam!discoverdr"><small>{{.T "add.token_id_help"}}</small></label>
   <label>{{.T "add.secret"}}<input name="secret" type="password" required spellcheck="false" autocomplete="off"><small>{{.T "add.secret_help"}}</small></label>
@@ -21,14 +21,14 @@
   <h3>{{.T "add.fw_title"}}</h3>
   <ul class="fw"><li>{{.F "add.fw_in" $.D.Port}}</li><li>{{.T "add.fw_out"}}</li></ul>
   <p>{{.T "add.howto_cli"}}</p>
-  <div class="cmd" data-role="production"{{if eq .D.Role "dr"}} hidden{{end}}>
+  {{if not .Mig}}<div class="cmd" data-role="production"{{if eq .D.Role "dr"}} hidden{{end}}>
    <p class="hint">{{.T "role.production"}}</p>
    <pre><code>pveum user token remove root@pam discoverprod 2&gt;/dev/null
 pveum user token add root@pam discoverprod --privsep 1
 pveum acl modify / --tokens 'root@pam!discoverprod' --roles PVEAuditor</code></pre>
-  </div>
+  </div>{{end}}
   <div class="cmd" data-role="dr"{{if ne .D.Role "dr"}} hidden{{end}}>
-   <p class="hint">{{.T "role.dr"}}</p>
+   <p class="hint">{{if .Mig}}{{.T "m.role.target"}}{{else}}{{.T "role.dr"}}{{end}}</p>
    <pre><code>pveum user token remove root@pam discoverdr 2&gt;/dev/null
 pveum user token add root@pam discoverdr --privsep 1
 pveum acl modify / --tokens 'root@pam!discoverdr' --roles PVEAuditor</code></pre>

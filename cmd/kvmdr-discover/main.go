@@ -36,6 +36,17 @@ import (
 
 var version = "dev"
 
+// mode is set at build time: "" builds KVMDR Discover, "migrator" builds KVMDR
+// Discover for Migrator (-ldflags "-X main.mode=migrator").
+var mode = ""
+
+func product() string {
+	if mode == web.ModeMigrator {
+		return "KVMDR Discover for Migrator"
+	}
+	return "KVMDR Discover"
+}
+
 func main() {
 	if filepath.Base(os.Args[0]) == "getty" {
 		os.Exit(getty())
@@ -83,7 +94,7 @@ func serve(httpsAddr, httpAddr, consoleFile string, uid, gid int) error {
 		}
 	}
 	port := tlsLn.Addr().(*net.TCPAddr).Port
-	info := console.Info{Version: version, Code: code, Fingerprint: fp, Port: port}
+	info := console.Info{Version: version, Code: code, Fingerprint: fp, Port: port, Product: product()}
 	if consoleFile != "" {
 		// for the getty banner, on the container's memory file system, readable by root only
 		if err := console.WriteInfo(consoleFile, info); err != nil {
@@ -96,7 +107,7 @@ func serve(httpsAddr, httpAddr, consoleFile string, uid, gid int) error {
 		}
 	}
 
-	app := web.New(web.Config{Version: version, AccessCode: code, OwnMACs: ownMACs(), Port: port})
+	app := web.New(web.Config{Version: version, AccessCode: code, OwnMACs: ownMACs(), Port: port, Mode: mode})
 	srv := &http.Server{
 		Handler:           app.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

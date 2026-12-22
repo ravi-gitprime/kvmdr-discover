@@ -1,0 +1,23 @@
+{{define "content"}}
+<h1>{{.T "r.title"}}</h1>
+<form method="post" action="/report" class="card form wide" id="report">
+ <input type="hidden" name="csrf" value="{{.CSRF}}">
+ <div class="grid2">
+  <label>{{.T "r.lang"}}<select name="rep_lang">{{range .Langs}}<option value="{{.Code}}"{{if eq .Code $.D.RepLang}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label class="check pad"><input type="checkbox" name="anon" value="1"{{if .D.Anon}} checked{{end}}>{{.T "m.r.anon"}}</label>
+ </div>
+ {{if .D.Todo}}<div class="todo"><p>{{.T "r.todo"}}</p><ul>{{range .D.Todo}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+ <div class="actions">
+  <button name="action" value="save">{{.T "r.save_and_preview"}}</button>
+  <button name="action" value="csv"{{if .D.Todo}} disabled{{end}}>{{.T "m.r.csv"}}</button>
+  <button name="action" value="json"{{if .D.Todo}} disabled{{end}}>{{.T "m.r.json"}}</button>
+  <button name="action" value="pdf" class="primary"{{if .D.Todo}} disabled{{end}}>{{.T "r.make"}}</button>
+ </div>
+ <p class="hint">{{.T "m.r.after"}}</p>
+</form>
+{{if .D.ShowSummary}}
+<h2>{{.T "r.preview"}}</h2>
+<div class="tiles">{{range .D.Tiles}}<div class="tile {{.Class}}"><span class="l">{{.Label}}</span><span class="v">{{.Value}}</span><span class="s">{{.Sub}}</span></div>{{end}}</div>
+{{if .D.Checks}}<table class="list fitlist"><tbody>{{range .D.Checks}}<tr><td>{{.Label}}</td><td class="{{.Class}}">{{.Value}}</td></tr>{{end}}</tbody></table>{{end}}
+{{end}}
+{{end}}

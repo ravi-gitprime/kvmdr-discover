@@ -1,0 +1,44 @@
+# A tag such as migrator-v1.0.0 builds Discover for Migrator, makes a draft GitHub
+# release with it, and pushes the OCI image to ghcr.io/ravi-gitprime/kvmdr-discover-migrator.
+# Publish the draft by hand.
+name: release-migrator
+on:
+  push:
+    tags: ["migrator-v*"]
+permissions:
+  contents: write
+  packages: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+      - run: go test -race ./...
+      - name: Build
+        run: build/build.sh "${GITHUB_REF_NAME#migrator-v}" migrator
+      - name: GPL sources for the classic template
+        run: build/sources.sh dist
+      - name: Checksums
+        run: cd dist && sha256sum kvmdr-discover-migrator-* kvmdr-discover-gpl-sources.tar.gz > SHA256SUMS
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#migrator-v}"
+          pre=""
+          case "$v" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --draft $pre --title "KVMDR Discover for Migrator $v" \
+            --notes "Discover for Migrator: VMware to Proxmox migration readiness. Proxmox VE 9.1 and later: kvmdr-discover-migrator-$v-oci.tar, or pull ghcr.io/ravi-gitprime/kvmdr-discover-migrator:$v. Proxmox VE 8 and 9.0: kvmdr-discover-migrator-${v}_amd64.tar.xz." \
+            dist/kvmdr-discover-migrator-*-oci.tar dist/kvmdr-discover-migrator-*_amd64.tar.xz dist/kvmdr-discover-gpl-sources.tar.gz dist/SHA256SUMS
+      - name: Push the image to ghcr.io
+        run: |
+          v="${GITHUB_REF_NAME#migrator-v}"
+          tags="$v"
+          case "$v" in *-*) ;; *) tags="$v latest" ;; esac # a test tag such as v1.0.0-rc1 never moves latest
+          for tag in $tags; do
+            skopeo copy --dest-creds "${{ github.actor }}:${{ github.token }}" \
+              "oci-archive:dist/kvmdr-discover-migrator-$v-oci.tar" "docker://ghcr.io/ravi-gitprime/kvmdr-discover-migrator:$tag"
+          done
