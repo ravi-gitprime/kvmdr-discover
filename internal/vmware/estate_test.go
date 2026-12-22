@@ -57,7 +57,7 @@ func TestEstatePlans(t *testing.T) {
 	if sql.Disks[0].Provisioning != "thin" || sql.Disks[1].Provisioning != "eager_zeroed" {
 		t.Errorf("sql01 disks: %+v", sql.Disks)
 	}
-	if sql.Plan.Drivers != "virtio_inject" || !has(sql.Plan.Notes, "n.vtpm") || !has(sql.Plan.Notes, "n.thick") {
+	if sql.Plan.Drivers != "virtio_win" || !has(sql.Plan.Notes, "n.vtpm") || !has(sql.Plan.Notes, "n.thick") {
 		t.Errorf("sql01 plan: %+v", sql.Plan)
 	}
 	if f := got["file01"]; !f.Plan.VSAN || f.Disks[0].DSType != "vsan" || f.Snapshots != 3 {

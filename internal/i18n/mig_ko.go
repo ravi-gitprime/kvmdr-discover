@@ -209,11 +209,11 @@ var migKO = map[string]string{
 	"m.tools.running":       "실행 중",
 	"m.tools.not_running":   "실행 안 됨",
 	"m.tools.not_installed": "설치 안 됨",
-	"m.drv.virtio_inject":   "전환 때 VirtIO 주입",
+	"m.drv.virtio_win":      "VirtIO 드라이버 먼저 설치",
 	"m.drv.virtio_inbox":    "커널에 포함",
 	"m.drv.manual":          "수동",
 
-	"m.ready.intro": "KVM용으로 변환할 때 각 VM에서 바뀌는 점입니다. Windows VM에는 전환 때 오프라인으로 VirtIO 드라이버를 주입합니다. Linux 커널에는 이미 포함되어 있습니다. UEFI VM은 Proxmox에서 OVMF 펌웨어를 사용합니다.",
+	"m.ready.intro": "KVM용으로 변환할 때 각 VM에서 바뀌는 점입니다. Windows에는 자체 VirtIO 드라이버가 없으므로 이전 전에 각 Windows VM에 Windows용 VirtIO 드라이버를 설치하면 VirtIO로 시작합니다. 설치하지 않으면 SATA와 E1000E로 시작합니다. Linux 커널에는 이미 포함되어 있습니다. UEFI VM은 Proxmox에서 OVMF 펌웨어를 사용합니다.",
 
 	"m.issue.blocker":  "차단 요인",
 	"m.issue.note":     "참고",
@@ -243,7 +243,7 @@ var migKO = map[string]string{
 	"m.n.vtpm":        "vTPM이 있습니다. 내용은 옮겨지지 않으며 Proxmox에서 새 TPM을 받습니다. BitLocker 복구 키를 준비하세요.",
 	"m.n.secureboot":  "UEFI와 보안 부팅: Proxmox VM은 보안 부팅 키가 등록된 OVMF를 사용합니다.",
 	"m.n.no_tools":    "VMware Tools가 실행되지 않아 IP 주소와 게스트 안의 사용 공간을 알 수 없습니다. 네트워크 설정을 따로 기록하세요.",
-	"m.n.windows":     "Windows: 전환 때 VirtIO 스토리지와 네트워크 드라이버를 주입하며, 이전 후 VMware Tools를 제거하세요.",
+	"m.n.windows":     "Windows: 이전 전에 VM에 Windows용 VirtIO 드라이버를 설치하면 VirtIO SCSI와 VirtIO 네트워크로 시작합니다. 설치하지 않으면 SATA와 E1000E로 시작합니다. 이전 후 VMware Tools를 제거하세요.",
 	"m.n.os_manual":   "이 게스트 OS는 자동으로 변환되지 않습니다(자동 변환은 Windows와 Linux만). 디스크는 복사되지만 드라이버와 부팅은 수동으로 설정합니다.",
 	"m.n.cbt_off":     "변경 블록 추적이 꺼져 있습니다. KVMDR Migrator가 켜며, 첫 스냅샷부터 적용됩니다.",
 	"m.n.no_stats":    "쓰기 통계를 찾지 못해 동기화와 전환 시간을 계산하지 않았습니다.",

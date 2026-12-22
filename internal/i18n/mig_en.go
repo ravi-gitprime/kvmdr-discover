@@ -222,11 +222,11 @@ var migEN = map[string]string{
 	"m.tools.running":       "Running",
 	"m.tools.not_running":   "Not running",
 	"m.tools.not_installed": "Not installed",
-	"m.drv.virtio_inject":   "VirtIO injected at cutover",
+	"m.drv.virtio_win":      "Install VirtIO drivers first",
 	"m.drv.virtio_inbox":    "In the kernel",
 	"m.drv.manual":          "By hand",
 
-	"m.ready.intro": "What changes for each VM when it is converted for KVM. Windows VMs get the VirtIO drivers injected offline at cutover; Linux kernels carry them already. UEFI VMs move to OVMF firmware on Proxmox.",
+	"m.ready.intro": "What changes for each VM when it is converted for KVM. Windows has no VirtIO drivers of its own: install the VirtIO drivers for Windows in each Windows VM before the move, so it starts on VirtIO. Without them it starts on SATA and E1000E. Linux kernels carry the drivers already. UEFI VMs move to OVMF firmware on Proxmox.",
 
 	"m.issue.blocker":  "Blocker",
 	"m.issue.note":     "Note",
@@ -256,7 +256,7 @@ var migEN = map[string]string{
 	"m.n.vtpm":        "Has a vTPM. Its contents do not move: Proxmox gives the VM a new TPM. Have BitLocker recovery keys ready.",
 	"m.n.secureboot":  "UEFI with Secure Boot: the Proxmox VM gets OVMF with Secure Boot keys enrolled.",
 	"m.n.no_tools":    "VMware Tools is not running: IP addresses and used space inside the guest are not known. Note the network settings by hand.",
-	"m.n.windows":     "Windows: VirtIO storage and network drivers are injected at cutover, and VMware Tools should be removed after the move.",
+	"m.n.windows":     "Windows: install the VirtIO drivers for Windows in the VM before the move, so it starts on VirtIO SCSI and VirtIO network. Without them it starts on SATA and E1000E. Remove VMware Tools after the move.",
 	"m.n.os_manual":   "This guest OS is not converted automatically (only Windows and Linux are). The disks copy; drivers and boot are set up by hand.",
 	"m.n.cbt_off":     "Changed block tracking is off. KVMDR Migrator turns it on; it takes effect from the first snapshot.",
 	"m.n.no_stats":    "No write statistics were found, so sync and cutover times are not sized.",

@@ -209,11 +209,11 @@ var migJA = map[string]string{
 	"m.tools.running":       "実行中",
 	"m.tools.not_running":   "停止",
 	"m.tools.not_installed": "未インストール",
-	"m.drv.virtio_inject":   "切り替え時に VirtIO を注入",
+	"m.drv.virtio_win":      "事前に VirtIO ドライバーを導入",
 	"m.drv.virtio_inbox":    "カーネルに含まれる",
 	"m.drv.manual":          "手動",
 
-	"m.ready.intro": "KVM 用に変換するとき各 VM で変わる点です。Windows VM には切り替え時にオフラインで VirtIO ドライバーを注入します。Linux カーネルにはすでに含まれています。UEFI の VM は Proxmox では OVMF ファームウェアになります。",
+	"m.ready.intro": "KVM 用に変換するとき各 VM で変わる点です。Windows には VirtIO ドライバーが含まれていないため、移行前に各 Windows VM へ Windows 用 VirtIO ドライバーをインストールすると VirtIO で起動します。インストールしない場合は SATA と E1000E で起動します。Linux カーネルにはすでに含まれています。UEFI の VM は Proxmox では OVMF ファームウェアになります。",
 
 	"m.issue.blocker":  "ブロック要因",
 	"m.issue.note":     "注意",
@@ -243,7 +243,7 @@ var migJA = map[string]string{
 	"m.n.vtpm":        "vTPM があります。その内容は移行されず、Proxmox では新しい TPM になります。BitLocker の回復キーを用意してください。",
 	"m.n.secureboot":  "UEFI とセキュアブート: Proxmox の VM にはセキュアブートのキーを登録した OVMF を使います。",
 	"m.n.no_tools":    "VMware Tools が動いていないため、IP アドレスとゲスト内の使用容量がわかりません。ネットワーク設定を手で控えてください。",
-	"m.n.windows":     "Windows: 切り替え時に VirtIO のストレージとネットワークのドライバーを注入します。移行後は VMware Tools を削除してください。",
+	"m.n.windows":     "Windows: 移行前に VM へ Windows 用 VirtIO ドライバーをインストールすると、VirtIO SCSI と VirtIO ネットワークで起動します。インストールしない場合は SATA と E1000E で起動します。移行後は VMware Tools を削除してください。",
 	"m.n.os_manual":   "このゲスト OS は自動では変換されません (自動変換は Windows と Linux のみ)。ディスクはコピーされますが、ドライバーと起動は手動で設定します。",
 	"m.n.cbt_off":     "変更ブロック追跡が無効です。KVMDR Migrator が有効にし、最初のスナップショットから効きます。",
 	"m.n.no_stats":    "書き込み統計が見つからないため、同期と切り替えの時間は算出していません。",

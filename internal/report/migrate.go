@@ -488,8 +488,8 @@ func busName(s string) string {
 		return "VirtIO"
 	case "sata":
 		return "SATA"
-	case "e1000":
-		return "E1000"
+	case "e1000e":
+		return "E1000E"
 	}
 	return s
 }

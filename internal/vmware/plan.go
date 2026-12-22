@@ -129,12 +129,12 @@ func PlanVM(vm *model.VM, st model.MigSettings, localDS map[string]bool) model.M
 
 	switch vm.OSFamily {
 	case "windows":
-		p.Drivers, p.TargetBus, p.TargetNIC = "virtio_inject", "virtio_scsi", "virtio"
+		p.Drivers, p.TargetBus, p.TargetNIC = "virtio_win", "virtio_scsi", "virtio"
 		note("n.windows")
 	case "linux":
 		p.Drivers, p.TargetBus, p.TargetNIC = "virtio_inbox", "virtio_scsi", "virtio"
 	default:
-		p.Drivers, p.TargetBus, p.TargetNIC = "manual", "sata", "e1000"
+		p.Drivers, p.TargetBus, p.TargetNIC = "manual", "sata", "e1000e"
 		note("n.os_manual")
 	}
 

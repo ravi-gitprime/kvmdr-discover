@@ -146,9 +146,9 @@ type MigPlan struct {
 	VSAN        bool     `json:"vsan,omitempty"`
 	CopyBytes   uint64   `json:"copy_bytes"`         // what the first full copy reads
 	TargetBytes uint64   `json:"target_bytes"`       // what the disks take on the target
-	Drivers     string   `json:"drivers"`            // virtio_inject, virtio_inbox, manual
+	Drivers     string   `json:"drivers"`            // virtio_win (install virtio-win before the move), virtio_inbox, manual
 	TargetBus   string   `json:"target_bus"`         // virtio_scsi or sata
-	TargetNIC   string   `json:"target_nic"`         // virtio or e1000
+	TargetNIC   string   `json:"target_nic"`         // virtio or e1000e
 	FirstHours  float64  `json:"first_hours"`        // first full copy at the link speed
 	DeltaBytes  float64  `json:"delta_bytes"`        // written per sync interval at the average rate
 	DeltaPeak   float64  `json:"delta_peak"`         // written per sync interval at the peak rate
