@@ -1,11 +1,11 @@
-# KVMDR Discover
+# KVMDR Discover for Proxmox
 
 ![AI assisted](https://img.shields.io/badge/AI%20assisted-Claude%20%7C%20OpenAI-555)
 
-**KVMDR Discover is read only. It gathers information for DR sizing and planning, and
+**KVMDR Discover for Proxmox is read only. It gathers information for DR sizing and planning, and
 changes nothing in your clusters.**
 
-KVMDR Discover is a small container for Proxmox VE. It reads your clusters through
+KVMDR Discover for Proxmox is a small container for Proxmox VE. It reads your clusters through
 read only API tokens, asks a few questions and makes a PDF report that KVMDR uses
 to size disaster recovery for you. Nothing is installed on your Proxmox hosts and
 nothing leaves the container until you download the PDF.
@@ -150,7 +150,7 @@ build/build.sh 1.0.0        # dist/: the binary, the OCI image and the classic t
 
 ## How it was built
 
-KVMDR Discover was built with AI coding assistants, Claude and OpenAI among them.
+KVMDR Discover for Proxmox was built with AI coding assistants, Claude and OpenAI among them.
 The flow, the idea and parts of the core code are by Ravikumar Krishnan. The code
 is open here, so you can read it and check that it only reads your clusters.
 
